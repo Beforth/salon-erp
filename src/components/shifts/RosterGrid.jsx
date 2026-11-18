@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { ChevronLeft, ChevronRight, Copy, Download, Loader2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, Download, Info, Loader2, Pencil, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { shiftService } from '@/services/shift.service'
 import { userService } from '@/services/user.service'
@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { SelectField } from '@/components/ui/select-field'
 import { Kbd } from '@/components/ui/kbd'
+import ShiftQuickDialog from '@/components/shifts/ShiftQuickDialog'
+import EmployeeOverviewDialog from '@/components/shifts/EmployeeOverviewDialog'
 import { cn } from '@/lib/utils'
 import {
   addDays, buildRange, clamp, fromDateStr, inRect, monthsOf, pasteCells, readMatrix, rect, toDateStr, weekStart,
@@ -77,6 +79,8 @@ export default function RosterGrid({ branchId }) {
   const [bulk, setBulk] = useState({ ids: [], shiftId: '', from: '', to: '', skipSun: false, q: '' })
   const [brush, setBrush] = useState(null) // shift id | 'clear' | null — click or drag cells to paint it
   const dragging = useRef(false)
+  const [quickShift, setQuickShift] = useState({ open: false, id: null }) // create / edit a shift in place
+  const [overview, setOverview] = useState(null) // { id, name } of the employee whose month is open
 
   const dates = useMemo(() => buildRange(anchor, view), [anchor, view])
   const months = useMemo(() => monthsOf(dates), [dates])
@@ -387,10 +391,10 @@ export default function RosterGrid({ branchId }) {
       {/* Brush: pick a shift, then click or drag over days to assign it */}
       <div className="flex flex-wrap items-center gap-2" aria-label="Shift keys">
         <span className="text-xs font-medium text-muted-foreground">Pick a shift, then click or drag on the days:</span>
-        {shifts.length === 0 && <p className="text-sm text-muted-foreground">Create a shift in the “Shifts” tab first.</p>}
+        {shifts.length === 0 && <p className="text-sm text-muted-foreground">Add your first shift with “New shift”.</p>}
         {shifts.map((s, i) => (
+          <span key={s.id} className="inline-flex items-center">
           <button
-            key={s.id}
             type="button"
             onClick={() => { setBrush(brush === s.id ? null : s.id); gridRef.current?.focus({ preventScroll: true }) }}
             className={cn('inline-flex items-center gap-2 rounded-md border bg-card px-2.5 py-1 text-[13px] outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/50',
@@ -401,7 +405,24 @@ export default function RosterGrid({ branchId }) {
             <span className="font-medium">{s.name}</span>
             <span className="text-xs text-muted-foreground">{s.start_time}–{s.end_time}</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setQuickShift({ open: true, id: s.id })}
+            title={`Edit ${s.name}`}
+            aria-label={`Edit shift ${s.name}`}
+            className="ml-0.5 grid h-6 w-6 place-items-center rounded text-muted-foreground outline-none hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+          </span>
         ))}
+        <button
+          type="button"
+          onClick={() => setQuickShift({ open: true, id: null })}
+          className="inline-flex items-center gap-1 rounded-md border border-dashed px-2.5 py-1 text-[13px] text-primary outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <Plus className="h-3.5 w-3.5" /> New shift
+        </button>
         <button
           type="button"
           onClick={() => { setBrush(brush === 'clear' ? null : 'clear'); gridRef.current?.focus({ preventScroll: true }) }}
@@ -457,6 +478,16 @@ export default function RosterGrid({ branchId }) {
                     onMouseDown={() => { setCursor({ r, c: 0 }); setSel({ r, c: cols - 1 }); gridRef.current?.focus({ preventScroll: true }) }}
                     className={cn('sticky left-0 z-10 w-40 shrink-0 cursor-pointer truncate bg-card px-3 py-1.5 text-[13px] leading-tight', r === cursor.r && 'bg-accent font-medium')}
                   >
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={() => setOverview({ id, name: emp.full_name })}
+                      title="Attendance, fines, salary and incentives"
+                      aria-label={`Details for ${emp.full_name}`}
+                      className="float-right ml-1 mt-0.5 grid h-5 w-5 place-items-center rounded text-muted-foreground outline-none hover:bg-secondary hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/50"
+                    >
+                      <Info className="h-3.5 w-3.5" />
+                    </button>
                     {emp.full_name}
                     <span className="block text-[10px] text-muted-foreground">{emp.employee_details?.employee_code || emp.role}</span>
                   </div>
@@ -518,6 +549,15 @@ export default function RosterGrid({ branchId }) {
           </span>
         ))}
       </div>
+
+      <ShiftQuickDialog open={quickShift.open} shiftId={quickShift.id} onOpenChange={(o) => setQuickShift((q) => ({ ...q, open: o }))} />
+      <EmployeeOverviewDialog
+        open={!!overview}
+        onOpenChange={(o) => { if (!o) setOverview(null) }}
+        employeeId={overview?.id}
+        name={overview?.name}
+        month={(dates[0] || today).slice(0, 7)}
+      />
 
       <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
         <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">

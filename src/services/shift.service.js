@@ -20,5 +20,8 @@ export const shiftService = {
       shift_date: shiftDate,
     }),
 
+  getEmployeeOverview: (employeeId, month) =>
+    api.get('/shifts/employee-overview', { params: { employee_id: employeeId, month } }),
+
   removeAssignment: (id) => api.delete(`/shifts/assignments/${id}`),
 }
