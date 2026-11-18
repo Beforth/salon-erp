@@ -13,6 +13,7 @@ export const reportsService = {
   hubAttendanceSummary: (params) => api.get('/reports/hub/attendance/summary', { params }),
   hubAttendanceDays: (params) => api.get('/reports/hub/attendance/days', { params }),
   hubStaffDetail: (employeeId, params) => api.get(`/reports/hub/staff/${employeeId}`, { params }),
+  hubTokens: (params) => api.get('/reports/hub/tokens', { params }),
   hubCatalog: (params) => api.get('/reports/hub/catalog', { params }),
   hubProfitLoss: (params) => api.get('/reports/hub/profit-loss', { params }),
 

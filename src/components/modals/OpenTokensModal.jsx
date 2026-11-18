@@ -42,7 +42,10 @@ function OpenTokensModal({ open, onOpenChange, onPick }) {
                   {t.token_number}
                 </span>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium text-gray-900 truncate">{t.customer_name_snap}</div>
+                  <div className="text-sm font-medium text-gray-900 truncate">
+                    {t.customer_name_snap}
+                    {t.category && <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">{t.category.name}</span>}
+                  </div>
                   {t.customer_phone_snap && (
                     <div className="text-xs text-gray-500">{t.customer_phone_snap}</div>
                   )}

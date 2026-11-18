@@ -8,5 +8,11 @@ export const tokenService = {
 
   createToken: (data) => api.post('/tokens', data),
 
+  getCategories: (params) => api.get('/tokens/categories', { params }),
+
+  createCategory: (data) => api.post('/tokens/categories', data),
+
+  updateCategory: (id, data) => api.put(`/tokens/categories/${id}`, data),
+
   cancelToken: (id) => api.post(`/tokens/${id}/cancel`),
 }

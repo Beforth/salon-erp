@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { toast } from 'sonner'
-import { Plus, Printer, Ban, Loader2, QrCode } from 'lucide-react'
+import { Plus, Printer, Ban, Loader2, QrCode, Tags } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -17,6 +17,7 @@ import { printTokenSlip } from '@/components/TokenSlip'
 import TokenQrCode from '@/components/TokenQrCode'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
 import CreateTokenModal from '@/components/modals/CreateTokenModal'
+import TokenCategoriesDialog from '@/components/tokens/TokenCategoriesDialog'
 import { SelectField } from '@/components/ui/select-field'
 
 const STATUS_FILTERS = [
@@ -47,6 +48,8 @@ export default function TokensPage() {
 
   const [statusFilter, setStatusFilter] = useState('open')
   const [createOpen, setCreateOpen] = useState(false)
+  const [categoriesOpen, setCategoriesOpen] = useState(false)
+  const [categoryFilter, setCategoryFilter] = useState('') // '' = all, 'none' = uncategorised, else a category id
   const [selectedBranch, setSelectedBranch] = useState(userBranchId)
   const [qrToken, setQrToken] = useState(null)
   const [cancelToken, setCancelToken] = useState(null)
@@ -67,11 +70,18 @@ export default function TokensPage() {
   }, [userBranchId, selectedBranch, branches])
 
   const { data, isLoading } = useQuery({
-    queryKey: ['tokens', { branchId: selectedBranch, status: statusFilter }],
-    queryFn: () => tokenService.getOpenTokens({ status: statusFilter, branch_id: selectedBranch }),
+    queryKey: ['tokens', { branchId: selectedBranch, status: statusFilter, category: categoryFilter }],
+    queryFn: () => tokenService.getOpenTokens({ status: statusFilter, branch_id: selectedBranch, category_id: categoryFilter || undefined }),
     enabled: !!selectedBranch,
   })
   const tokens = data?.data || []
+
+  const { data: categoriesData } = useQuery({
+    queryKey: ['token-categories'],
+    queryFn: () => tokenService.getCategories(),
+  })
+  const categories = categoriesData?.data || []
+  const canManageCategories = ['owner', 'developer', 'manager'].includes(user?.role)
 
   const cancelMutation = useMutation({
     mutationFn: (id) => tokenService.cancelToken(id),
@@ -91,10 +101,18 @@ export default function TokensPage() {
             Issue a token to a waiting customer. The token can be scanned at billing to pull up the customer and their requested services.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)} disabled={!selectedBranch}>
-          <Plus className="h-4 w-4 mr-2" />
-          New Token
-        </Button>
+        <div className="flex items-center gap-2">
+          {canManageCategories && (
+            <Button variant="outline" onClick={() => setCategoriesOpen(true)}>
+              <Tags className="h-4 w-4 mr-2" />
+              Categories
+            </Button>
+          )}
+          <Button onClick={() => setCreateOpen(true)} disabled={!selectedBranch}>
+            <Plus className="h-4 w-4 mr-2" />
+            New Token
+          </Button>
+        </div>
       </div>
 
       {/* Branch picker (owners/developers without a fixed branch) */}
@@ -131,6 +149,24 @@ export default function TokensPage() {
         ))}
       </div>
 
+      {/* Category filter */}
+      {categories.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-gray-600">Category:</span>
+          {[{ id: '', name: 'All' }, ...categories, { id: 'none', name: 'No category' }].map((c) => (
+            <button
+              key={c.id || 'all'}
+              onClick={() => setCategoryFilter(c.id)}
+              className={categoryFilter === c.id
+                ? 'inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-primary text-primary-foreground'
+                : 'inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-white border border-gray-300 text-gray-700 hover:border-primary hover:text-primary transition-colors'}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Tokens grid */}
       <Card>
         <CardContent className="py-6">
@@ -150,6 +186,14 @@ export default function TokensPage() {
                     <span className="text-2xl font-bold tracking-wide text-primary">{t.token_number}</span>
                     <StatusBadge status={t.status} />
                   </div>
+                  {t.category && (
+                    <span
+                      className="mb-1 inline-block rounded px-1.5 py-0.5 text-[11px] font-medium text-white"
+                      style={{ background: t.category.color_code || '#64748b' }}
+                    >
+                      {t.category.name}
+                    </span>
+                  )}
                   <div className="text-sm font-medium text-gray-900 truncate">
                     {t.customer_name_snap}
                   </div>
@@ -210,6 +254,8 @@ export default function TokensPage() {
           )}
         </CardContent>
       </Card>
+
+      <TokenCategoriesDialog open={categoriesOpen} onOpenChange={setCategoriesOpen} />
 
       <CreateTokenModal
         open={createOpen}

@@ -22,6 +22,12 @@ import { printTokenSlip } from '@/components/TokenSlip'
 import TokenQrCode from '@/components/TokenQrCode'
 
 function CreateTokenModal({ open, onOpenChange, branchId }) {
+  const { data: categoriesData } = useQuery({
+    queryKey: ['token-categories'],
+    queryFn: () => tokenService.getCategories(),
+    enabled: open,
+  })
+  const categories = categoriesData?.data || []
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
   const effectiveBranchId = branchId || user?.branchId || null
@@ -41,6 +47,7 @@ function CreateTokenModal({ open, onOpenChange, branchId }) {
   const [selectedItems, setSelectedItems] = useState([])  // [{ kind, id, name }]
 
   const [notes, setNotes] = useState('')
+  const [categoryId, setCategoryId] = useState('')
   const [createdToken, setCreatedToken] = useState(null)
 
   const customerBoxRef = useRef(null)
@@ -75,6 +82,7 @@ function CreateTokenModal({ open, onOpenChange, branchId }) {
       setShowItemDropdown(false)
       setSelectedItems([])
       setNotes('')
+      setCategoryId('')
       setCreatedToken(null)
     }
   }, [open])
@@ -223,6 +231,7 @@ function CreateTokenModal({ open, onOpenChange, branchId }) {
       service_ids: service_ids.length > 0 ? service_ids : undefined,
       package_ids: package_ids.length > 0 ? package_ids : undefined,
       notes: notes.trim() || undefined,
+      category_id: categoryId || undefined,
     })
   }
 
@@ -493,6 +502,27 @@ function CreateTokenModal({ open, onOpenChange, branchId }) {
               Optional — add individual services and combo packages. Billing will load them when this token is scanned.
             </p>
           </div>
+
+          {/* Category: each one numbers on its own */}
+          {categories.length > 0 && (
+            <div className="space-y-2">
+              <Label>Category</Label>
+              <div className="flex flex-wrap gap-2">
+                {[{ id: '', name: 'No category' }, ...categories].map((c) => (
+                  <button
+                    key={c.id || 'none'}
+                    type="button"
+                    onClick={() => setCategoryId(c.id)}
+                    className={categoryId === c.id
+                      ? 'rounded-full bg-primary px-3 py-1 text-sm font-medium text-primary-foreground'
+                      : 'rounded-full border bg-white px-3 py-1 text-sm text-gray-700 hover:border-primary hover:text-primary'}
+                  >
+                    {c.prefix ? <span className="mr-1 font-mono text-xs opacity-70">{c.prefix}</span> : null}{c.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Notes */}
           <div className="space-y-2">

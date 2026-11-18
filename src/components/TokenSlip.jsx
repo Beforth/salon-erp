@@ -137,6 +137,7 @@ function buildTokenSlipHTML(token, qrDataUrl = null, packagesMap = {}) {
       <body>
         <div class="center branch">${branchName}</div>
         <div class="center number">${token.token_number}</div>
+        ${token.category?.name ? `<div class="center branch">${token.category.name}</div>` : ''}
         <div class="center not-for-payment">Not for payment</div>
         ${qrDataUrl ? `<img class="qr" src="${qrDataUrl}" alt="Token QR" />` : ''}
         <div class="center customer">${customerLine}</div>
