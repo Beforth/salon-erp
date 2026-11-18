@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { ArrowLeft, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction } from '@/lib/dialogs'
 
 const emptyFormData = {
   sku_id: '',
@@ -347,8 +348,8 @@ export default function ProductFormPage() {
                     variant="outline"
                     size="icon"
                     title="Regenerate barcode"
-                    onClick={() => {
-                      if (window.confirm('Regenerate the barcode? Printed labels for this product will become invalid.')) {
+                    onClick={async () => {
+                      if (await confirmAction('Regenerate the barcode? Printed labels for this product will become invalid.')) {
                         regenerateMutation.mutate(id)
                       }
                     }}

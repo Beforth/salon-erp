@@ -45,6 +45,7 @@ import IncentiveConfigModal from '@/components/modals/IncentiveConfigModal'
 import AttendanceApiKeysPanel from '@/components/settings/AttendanceApiKeysPanel'
 import GeofencePanel from '@/components/settings/GeofencePanel'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction } from '@/lib/dialogs'
 
 function SetupChecklist({ status, navigate, setActiveTab }) {
   const items = [
@@ -329,8 +330,8 @@ function SettingsPage() {
     updateMutation.mutate(payload)
   }
 
-  const handleReset = () => {
-    if (window.confirm('Are you sure you want to reset all settings to defaults? This cannot be undone.')) {
+  const handleReset = async () => {
+    if (await confirmAction('Are you sure you want to reset all settings to defaults? This cannot be undone.')) {
       resetMutation.mutate()
     }
   }
@@ -915,8 +916,8 @@ function SettingsPage() {
                               <Button size="sm" variant="ghost" onClick={() => { setEditConfig(c); setIncentiveModalOpen(true) }}>
                                 <Pencil className="h-3 w-3" />
                               </Button>
-                              <Button size="sm" variant="ghost" className="text-red-600" onClick={() => {
-                                if (window.confirm('Delete this rule?')) deleteConfigMutation.mutate(c.config_id)
+                              <Button size="sm" variant="ghost" className="text-red-600" onClick={async () => {
+                                if (await confirmAction('Delete this rule?')) deleteConfigMutation.mutate(c.config_id)
                               }}>
                                 <Trash2 className="h-3 w-3" />
                               </Button>

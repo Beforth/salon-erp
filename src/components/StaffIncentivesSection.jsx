@@ -21,6 +21,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { formatCurrency } from '@/lib/utils'
 import { branchService } from '@/services/branch.service'
 import { employeeIncentiveService } from '@/services/employeeIncentive.service'
+import { confirmAction } from '@/lib/dialogs'
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => ({
   value: i + 1,
@@ -283,8 +284,8 @@ export default function StaffIncentivesSection({
             </Button>
             <Button
               size="sm"
-              onClick={() => {
-                if (window.confirm(`Lock ${month}/${year} for payroll? Subsequent edits to bills won't change the locked numbers.`)) {
+              onClick={async () => {
+                if (await confirmAction(`Lock ${month}/${year} for payroll? Subsequent edits to bills won't change the locked numbers.`)) {
                   lockMutation.mutate()
                 }
               }}
@@ -296,8 +297,8 @@ export default function StaffIncentivesSection({
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
-                if (window.confirm(`Recompute all locked snapshots for ${month}/${year}? Disbursed rows are skipped.`)) {
+              onClick={async () => {
+                if (await confirmAction(`Recompute all locked snapshots for ${month}/${year}? Disbursed rows are skipped.`)) {
                   recomputeMutation.mutate(undefined)
                 }
               }}
@@ -307,8 +308,8 @@ export default function StaffIncentivesSection({
             </Button>
             <Button
               size="sm"
-              onClick={() => {
-                if (window.confirm(`Create Expense rows for all undisbursed locked employees in ${month}/${year}?`)) {
+              onClick={async () => {
+                if (await confirmAction(`Create Expense rows for all undisbursed locked employees in ${month}/${year}?`)) {
                   disburseMutation.mutate(undefined)
                 }
               }}

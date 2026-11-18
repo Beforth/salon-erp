@@ -39,6 +39,7 @@ import {
 import { toast } from 'sonner'
 import { formatDate } from '@/lib/utils'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction, promptAction } from '@/lib/dialogs'
 
 const statusConfig = {
   pending: { label: 'Pending', variant: 'warning', icon: Clock },
@@ -246,15 +247,19 @@ function StockTransfersPage() {
     }
   }
 
-  const handleRejectTransfer = () => {
+  const handleRejectTransfer = async () => {
     if (!selectedTransfer?.can_reject) return
-    const reason = window.prompt('Reason for declining (optional)') || undefined
+    const answer = await promptAction({ title: 'Decline this transfer', placeholder: 'Reason (optional)', confirmLabel: 'Decline' })
+    if (answer === null) return
+    const reason = answer || undefined
     rejectMutation.mutate({ id: selectedTransfer.transfer_id, reason })
   }
 
-  const handleCancelTransfer = () => {
+  const handleCancelTransfer = async () => {
     if (!selectedTransfer?.can_cancel) return
-    const reason = window.prompt('Reason for cancelling (optional)') || undefined
+    const answer = await promptAction({ title: 'Cancel this transfer', placeholder: 'Reason (optional)', confirmLabel: 'Cancel transfer' })
+    if (answer === null) return
+    const reason = answer || undefined
     cancelMutation.mutate({ id: selectedTransfer.transfer_id, reason })
   }
 

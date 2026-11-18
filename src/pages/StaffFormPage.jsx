@@ -39,6 +39,7 @@ import {
 import { toast } from 'sonner'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction } from '@/lib/dialogs'
 
 const ROLES = [
   { value: 'employee', label: 'Employee' },
@@ -585,8 +586,8 @@ function StaffFormPage() {
     setShowAssetForm(true)
   }
 
-  const handleDeleteAsset = (assetId) => {
-    if (window.confirm('Are you sure you want to delete this asset?')) {
+  const handleDeleteAsset = async (assetId) => {
+    if (await confirmAction('Are you sure you want to delete this asset?')) {
       deleteAssetMutation.mutate(assetId)
     }
   }
@@ -708,8 +709,8 @@ function StaffFormPage() {
                 type="button"
                 variant="outline"
                 disabled={!mergeKeepId || mergeAccountMutation.isPending}
-                onClick={() => {
-                  if (window.confirm('Retire THIS account and keep the selected one? This account will be deactivated and cannot log in.')) {
+                onClick={async () => {
+                  if (await confirmAction('Retire THIS account and keep the selected one? This account will be deactivated and cannot log in.')) {
                     mergeAccountMutation.mutate({ oldId: id, keepId: mergeKeepId })
                   }
                 }}

@@ -14,6 +14,7 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import { upiAccountService } from '@/services/upiAccount.service'
 import { branchService } from '@/services/branch.service'
 import UpiAccountModal from '@/components/modals/UpiAccountModal'
+import { confirmAction } from '@/lib/dialogs'
 
 export default function UpiAccountsPage() {
   const { user } = useSelector((state) => state.auth)
@@ -55,8 +56,8 @@ export default function UpiAccountsPage() {
     onError: (err) => toast.error(err.response?.data?.error?.message || 'Failed'),
   })
 
-  const handleDelete = (acc) => {
-    if (window.confirm(`Delete UPI account "${acc.name}"?`)) {
+  const handleDelete = async (acc) => {
+    if (await confirmAction(`Delete UPI account "${acc.name}"?`)) {
       deleteMutation.mutate(acc.account_id)
     }
   }

@@ -14,6 +14,7 @@ import { counterWithdrawalService } from '@/services/savingsPot.service'
 import { branchService } from '@/services/branch.service'
 import CounterWithdrawalModal from '@/components/modals/CounterWithdrawalModal'
 import { BranchColorDot } from '@/components/ui/branch-color-dot'
+import { confirmAction } from '@/lib/dialogs'
 
 export default function CounterWithdrawalsPage() {
   const { user } = useSelector((state) => state.auth)
@@ -55,8 +56,8 @@ export default function CounterWithdrawalsPage() {
     onError: (err) => toast.error(err.response?.data?.error?.message || 'Failed to delete'),
   })
 
-  const handleDelete = (item) => {
-    if (window.confirm('Delete this withdrawal?')) {
+  const handleDelete = async (item) => {
+    if (await confirmAction('Delete this withdrawal?')) {
       deleteMutation.mutate(item.id)
     }
   }

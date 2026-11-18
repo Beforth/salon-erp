@@ -11,6 +11,7 @@ import { SearchableSelect } from '@/components/ui/searchable-select'
 import { branchService } from '@/services/branch.service'
 import PunctualityRulesEditor, { rulesToRows, rowsToRules } from '@/components/PunctualityRulesEditor'
 import { incentiveConfigService } from '@/services/incentiveConfig.service'
+import { confirmAction } from '@/lib/dialogs'
 
 const num = (v) => (v === '' || v === null || v === undefined ? '' : Number(v))
 
@@ -351,8 +352,8 @@ export default function StaffIncentiveConfig() {
           <div className="flex items-center justify-end gap-2 pt-4 border-t">
             <Button
               variant="outline"
-              onClick={() => {
-                if (window.confirm('Reset incentive config for this branch to defaults?')) {
+              onClick={async () => {
+                if (await confirmAction('Reset incentive config for this branch to defaults?')) {
                   resetMutation.mutate()
                 }
               }}

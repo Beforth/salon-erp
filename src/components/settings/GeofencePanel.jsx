@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dialog'
 import { MapPin, Plus, Pencil, Trash2, Loader2, LocateFixed } from 'lucide-react'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction } from '@/lib/dialogs'
 
 const EMPTY_FORM = { name: '', latitude: '', longitude: '', radius_m: '100', is_active: true }
 
@@ -256,8 +257,8 @@ export default function GeofencePanel() {
                           variant="ghost"
                           className="text-red-600 hover:text-red-700"
                           disabled={deleteMutation.isPending}
-                          onClick={() => {
-                            if (window.confirm(`Delete "${g.name}"?`)) deleteMutation.mutate(g.id)
+                          onClick={async () => {
+                            if (await confirmAction(`Delete "${g.name}"?`)) deleteMutation.mutate(g.id)
                           }}
                         >
                           <Trash2 className="h-4 w-4" />

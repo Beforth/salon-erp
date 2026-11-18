@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { skuService } from '@/services/sku.service'
 import SkuModal from '@/components/modals/SkuModal'
+import { confirmAction } from '@/lib/dialogs'
 
 export default function SkusPage() {
   const queryClient = useQueryClient()
@@ -115,8 +116,8 @@ export default function SkusPage() {
                             size="sm"
                             variant="ghost"
                             className="text-red-600"
-                            onClick={() => {
-                              if (window.confirm(`Deactivate "${s.name}"?`)) deactivateMutation.mutate(s.id)
+                            onClick={async () => {
+                              if (await confirmAction(`Deactivate "${s.name}"?`)) deactivateMutation.mutate(s.id)
                             }}
                             disabled={deactivateMutation.isPending}
                           >

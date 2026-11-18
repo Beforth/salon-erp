@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatCurrency } from '@/lib/utils'
 import { supplierService } from '@/services/supplier.service'
 import SupplierModal from '@/components/modals/SupplierModal'
+import { confirmAction } from '@/lib/dialogs'
 
 export default function SuppliersPage() {
   const { user } = useSelector((state) => state.auth)
@@ -111,8 +112,8 @@ export default function SuppliersPage() {
                             size="sm"
                             variant="ghost"
                             className="text-red-600"
-                            onClick={() => {
-                              if (window.confirm(`Delete "${s.name}"?`)) deleteMutation.mutate(s.supplier_id)
+                            onClick={async () => {
+                              if (await confirmAction(`Delete "${s.name}"?`)) deleteMutation.mutate(s.supplier_id)
                             }}
                           >
                             <Trash2 className="h-3 w-3" />

@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog'
 import { machineService } from '@/services/machine.service'
 import { branchService } from '@/services/branch.service'
+import { confirmAction } from '@/lib/dialogs'
 
 export default function MachinesPage() {
   const { user } = useSelector((state) => state.auth)
@@ -110,8 +111,8 @@ export default function MachinesPage() {
     }
   }
 
-  const handleDelete = (m) => {
-    if (!confirm(`Delete machine ${m.machine_no}? Existing punches remain as orphans.`)) return
+  const handleDelete = async (m) => {
+    if (!await confirmAction(`Delete machine ${m.machine_no}? Existing punches remain as orphans.`)) return
     deleteMutation.mutate(m.id)
   }
 

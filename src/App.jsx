@@ -9,6 +9,7 @@ import ProfilePage from './pages/ProfilePage'
 import DashboardLayout from './components/layout/DashboardLayout'
 import OwnerDashboard from './pages/dashboards/OwnerDashboard'
 import RoleRoute from './components/auth/RoleRoute'
+import { DialogHost } from '@/lib/dialogs'
 import ShiftFormPage from './pages/ShiftFormPage'
 import ManagerDashboard from './pages/dashboards/ManagerDashboard'
 import CashierDashboard from './pages/dashboards/CashierDashboard'
@@ -89,6 +90,8 @@ function App() {
   }
 
   return (
+    <>
+    <DialogHost />
     <Routes>
       <Route
         path="/login"
@@ -190,6 +193,7 @@ function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   )
 }
 

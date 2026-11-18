@@ -32,6 +32,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction } from '@/lib/dialogs'
 
 const roleColors = {
   owner: 'bg-purple-100 text-purple-700',
@@ -107,8 +108,8 @@ function StaffPage() {
     navigate(`/staff/${staffMember.user_id}/edit`, { state: { returnTo: buildReturnTo(location) } })
   }
 
-  const handleDeleteUser = (userId) => {
-    if (window.confirm('Are you sure you want to deactivate this user?')) {
+  const handleDeleteUser = async (userId) => {
+    if (await confirmAction('Are you sure you want to deactivate this user?')) {
       deleteMutation.mutate(userId)
     }
   }

@@ -14,6 +14,7 @@ import { formatCurrency, formatDate } from '@/lib/utils'
 import { maintenanceService } from '@/services/maintenance.service'
 import { branchService } from '@/services/branch.service'
 import MaintenanceModal from '@/components/modals/MaintenanceModal'
+import { confirmAction } from '@/lib/dialogs'
 
 const STATUS_OPTIONS = [
   { value: 'sent', label: 'Sent' },
@@ -93,8 +94,8 @@ export default function MaintenancePage() {
     onError: (err) => toast.error(err.response?.data?.error?.message || 'Failed to delete'),
   })
 
-  const handleDelete = (record) => {
-    if (window.confirm(`Delete maintenance record for "${record.item_name}"?`)) {
+  const handleDelete = async (record) => {
+    if (await confirmAction(`Delete maintenance record for "${record.item_name}"?`)) {
       deleteMutation.mutate(record.id)
     }
   }

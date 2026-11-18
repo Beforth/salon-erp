@@ -48,6 +48,7 @@ import { printOpenBottleLabel, DEFAULT_LABEL_SIZE } from '@/lib/barcodePrint'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { toast } from 'sonner'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction } from '@/lib/dialogs'
 
 const emptyAdjustData = {
   product_id: '',
@@ -342,8 +343,8 @@ function InventoryPage() {
                           variant="ghost"
                           size="sm"
                           className="text-red-600 hover:text-red-700"
-                          onClick={() => {
-                            if (window.confirm(`Stop tracking ${c.product_name} and mark as discarded?`)) {
+                          onClick={async () => {
+                            if (await confirmAction(`Stop tracking ${c.product_name} and mark as discarded?`)) {
                               discardBottleMutation.mutate(c.open_container_id)
                             }
                           }}

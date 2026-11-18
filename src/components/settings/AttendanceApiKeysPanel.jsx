@@ -18,6 +18,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Key, Plus, Trash2, Loader2, Copy, Check } from 'lucide-react'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction } from '@/lib/dialogs'
 
 export default function AttendanceApiKeysPanel() {
   const queryClient = useQueryClient()
@@ -243,8 +244,8 @@ export default function AttendanceApiKeysPanel() {
                         variant="ghost"
                         size="sm"
                         className="text-red-600 hover:text-red-700"
-                        onClick={() => {
-                          if (window.confirm(`Revoke "${key.name}"? Systems using this key will stop working.`)) {
+                        onClick={async () => {
+                          if (await confirmAction(`Revoke "${key.name}"? Systems using this key will stop working.`)) {
                             revokeMutation.mutate(key.id)
                           }
                         }}

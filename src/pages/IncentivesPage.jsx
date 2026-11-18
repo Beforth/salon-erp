@@ -16,6 +16,7 @@ import { formatCurrency, formatDateStored } from '@/lib/utils'
 import { incentiveService } from '@/services/incentive.service'
 import { userService } from '@/services/user.service'
 import IncentiveConfigModal from '@/components/modals/IncentiveConfigModal'
+import { confirmAction } from '@/lib/dialogs'
 
 export default function IncentivesPage() {
   const { user } = useSelector((state) => state.auth)
@@ -145,8 +146,8 @@ export default function IncentivesPage() {
                             size="sm"
                             variant="ghost"
                             className="text-red-600"
-                            onClick={() => {
-                              if (window.confirm('Delete this rule?')) deleteMutation.mutate(c.config_id)
+                            onClick={async () => {
+                              if (await confirmAction('Delete this rule?')) deleteMutation.mutate(c.config_id)
                             }}
                           >
                             <Trash2 className="h-3 w-3" />

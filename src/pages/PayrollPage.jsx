@@ -13,6 +13,7 @@ import { Pager, usePaged } from '@/components/ui/pager'
 import { payrollService } from '@/services/payroll.service'
 import { branchService } from '@/services/branch.service'
 import { istTodayStr } from '@/components/reports/reportRange'
+import { confirmAction } from '@/lib/dialogs'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const STATUS = {
@@ -260,7 +261,7 @@ export default function PayrollPage() {
                           <Button variant="ghost" size="icon" aria-label={`Open ${c.name}`} onClick={() => navigate(`/payroll/cycle/${c.id}`)}><Eye className="h-4 w-4" /></Button>
                           {c.status === 'draft' && (
                             <Button variant="ghost" size="icon" aria-label={`Delete ${c.name}`} disabled={remove.isPending}
-                              onClick={() => { if (window.confirm(`Delete the cycle "${c.name}"?`)) remove.mutate(c.id) }}>
+                              onClick={async () => { if (await confirmAction(`Delete the cycle "${c.name}"?`)) remove.mutate(c.id) }}>
                               <Trash2 className="h-4 w-4 text-red-500" />
                             </Button>
                           )}

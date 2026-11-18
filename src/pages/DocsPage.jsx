@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getYoutubeEmbedUrl } from '@/lib/utils'
+import { confirmAction } from '@/lib/dialogs'
 
 const emptyForm = { title: '', youtube_link: '', description: '' }
 
@@ -178,8 +179,8 @@ export default function DocsPage() {
                         size="sm"
                         variant="ghost"
                         className="h-8 w-8 p-0 rounded-xl hover:bg-rose-50 text-rose-600 hover:text-rose-700"
-                        onClick={() => {
-                          if (window.confirm(`Delete "${doc.title}"?`)) {
+                        onClick={async () => {
+                          if (await confirmAction(`Delete "${doc.title}"?`)) {
                             deleteMutation.mutate(doc.doc_id)
                           }
                         }}

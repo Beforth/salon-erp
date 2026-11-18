@@ -28,6 +28,7 @@ import {
 import { toast } from 'sonner'
 import ChairModal from '@/components/modals/ChairModal'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction } from '@/lib/dialogs'
 
 const STATUS_FILTERS = [
   { value: 'all', label: 'All' },
@@ -318,8 +319,8 @@ function ChairManagementPage() {
                             )}
                             <DropdownMenuItem
                               className="text-red-600 focus:text-red-600"
-                              onClick={() => {
-                                if (window.confirm('Release this chair? The associated bill will remain pending.')) {
+                              onClick={async () => {
+                                if (await confirmAction('Release this chair? The associated bill will remain pending.')) {
                                   handleStatusChange(chair.chair_id, 'available')
                                 }
                               }}

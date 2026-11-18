@@ -34,6 +34,7 @@ import { toast } from 'sonner'
 import ExpenseModal from '@/components/modals/ExpenseModal'
 import ExpenseCategoryModal from '@/components/modals/ExpenseCategoryModal'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction } from '@/lib/dialogs'
 
 const PAYMENT_MODES = [
   { value: '', label: 'All Modes' },
@@ -531,8 +532,8 @@ function ExpensesPage() {
                                 variant="ghost"
                                 size="sm"
                                 className="text-red-600 hover:text-red-700"
-                                onClick={() => {
-                                  if (window.confirm('Delete this expense?')) {
+                                onClick={async () => {
+                                  if (await confirmAction('Delete this expense?')) {
                                     deleteExpenseMutation.mutate(expense.id)
                                   }
                                 }}
@@ -654,8 +655,8 @@ function ExpensesPage() {
                               variant="ghost"
                               size="sm"
                               className="text-red-600 hover:text-red-700"
-                              onClick={() => {
-                                if (window.confirm(`Delete category "${cat.name}"?`)) {
+                              onClick={async () => {
+                                if (await confirmAction(`Delete category "${cat.name}"?`)) {
                                   deleteCategoryMutation.mutate(cat.id)
                                 }
                               }}

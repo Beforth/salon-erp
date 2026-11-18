@@ -64,6 +64,7 @@ import ConfirmDialog from '@/components/modals/ConfirmDialog'
 import { UserPlus } from 'lucide-react'
 import { useSidebar } from '@/contexts/SidebarContext'
 import { SelectField } from '@/components/ui/select-field'
+import { confirmAction } from '@/lib/dialogs'
 
 const IST = 'Asia/Kolkata'
 
@@ -661,7 +662,7 @@ function BillCreatePage() {
   const liveToken = liveTokenData?.data || loadedToken
 
   const loadSibling = async (member) => {
-    if (cartItems.length > 0 && !window.confirm(`Switch this bill to ${member.token_number} (${member.customer_name})? Items already added stay in the cart.`)) return
+    if (cartItems.length > 0 && !await confirmAction(`Switch this bill to ${member.token_number} (${member.customer_name})? Items already added stay in the cart.`)) return
     setLoadingSiblingId(member.id)
     try {
       const res = await tokenService.getToken(member.id)

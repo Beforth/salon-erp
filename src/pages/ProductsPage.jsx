@@ -29,6 +29,7 @@ import {
 } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from 'sonner'
+import { confirmAction } from '@/lib/dialogs'
 
 function ProductsPage() {
   const navigate = useNavigate()
@@ -241,8 +242,8 @@ function ProductsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => {
-                            if (confirm('Are you sure you want to delete this product?')) {
+                          onClick={async () => {
+                            if (await confirmAction('Are you sure you want to delete this product?')) {
                               deleteMutation.mutate(product.product_id)
                             }
                           }}
