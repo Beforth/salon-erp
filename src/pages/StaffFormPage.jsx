@@ -152,6 +152,8 @@ function StaffFormPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
+  // Back to the staff list with the filters it had when we left it.
+  const backTo = location.state?.returnTo || '/staff'
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
@@ -376,7 +378,7 @@ function StaffFormPage() {
     onSuccess: () => {
       toast.success('Account retired. Use the kept account from now on.')
       queryClient.invalidateQueries({ queryKey: ['users'] })
-      navigate('/staff')
+      navigate(backTo)
     },
     onError: (error) => toast.error(error.response?.data?.error?.message || 'Failed to merge accounts'),
   })
@@ -387,7 +389,7 @@ function StaffFormPage() {
       toast.success('Employee linked to branch successfully')
       queryClient.invalidateQueries({ queryKey: ['users'] })
       setMergeConfirm({ show: false, existingUser: null, currentBranchId: null })
-      navigate('/staff')
+      navigate(backTo)
     },
     onError: (error) => {
       toast.error(error.response?.data?.error?.message || 'Failed to link employee')
@@ -401,9 +403,9 @@ function StaffFormPage() {
       queryClient.invalidateQueries({ queryKey: ['users'] })
       const newUserId = response?.data?.user_id
       if (newUserId) {
-        navigate(`/staff/${newUserId}/edit`, { state: { tab: 'assets' } })
+        navigate(`/staff/${newUserId}/edit`, { state: { tab: 'assets', returnTo: backTo } })
       } else {
-        navigate('/staff')
+        navigate(backTo)
       }
     },
     onError: (error) => {
@@ -426,7 +428,7 @@ function StaffFormPage() {
       toast.success('Staff member updated successfully')
       queryClient.invalidateQueries({ queryKey: ['users'] })
       queryClient.invalidateQueries({ queryKey: ['user', id] })
-      navigate('/staff')
+      navigate(backTo)
     },
     onError: (error) => {
       const errData = error.response?.data?.error
@@ -654,7 +656,7 @@ function StaffFormPage() {
       <div className="space-y-6">
       {/* Breadcrumb Header */}
       <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={() => navigate('/staff')}>
+        <Button variant="ghost" size="icon" onClick={() => navigate(backTo)}>
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div>
@@ -1518,7 +1520,7 @@ function StaffFormPage() {
           <Button
             type="button"
             variant="outline"
-            onClick={() => navigate('/staff')}
+            onClick={() => navigate(backTo)}
             disabled={isSubmitting}
           >
             Cancel

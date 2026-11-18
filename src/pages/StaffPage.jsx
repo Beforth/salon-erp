@@ -1,7 +1,7 @@
-import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useFilterParams, buildReturnTo } from '@/hooks/useFilterParams'
 import { useSelector } from 'react-redux'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { userService } from '@/services/user.service'
 import { branchService } from '@/services/branch.service'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -41,17 +41,27 @@ const roleColors = {
   employee: 'bg-gray-100 text-gray-700',
 }
 
+const STAFF_FILTER_DEFAULTS = { search: '', role: '', branch: '', status: 'true', page: '' }
+
 function StaffPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
 
-  const [search, setSearch] = useState('')
-  const [selectedRole, setSelectedRole] = useState('')
-  const [selectedBranch, setSelectedBranch] = useState('')
-  const [activeFilter, setActiveFilter] = useState('')
-  const [page, setPage] = useState(1)
+  const location = useLocation()
+  // Filters live in the URL so they survive going to the edit page and back.
+  // Inactive staff stay hidden unless Status is switched to Inactive / All.
+  const [filters, setFilters] = useFilterParams(STAFF_FILTER_DEFAULTS)
+  const search = filters.search
+  const selectedRole = filters.role
+  const selectedBranch = filters.branch
+  const activeFilter = filters.status
+  const page = Number(filters.page) || 1
+  const setPage = (v) => {
+    const n = typeof v === 'function' ? v(page) : v
+    setFilters({ page: n === 1 ? '' : String(n) })
+  }
 
   // Fetch users
   const { data, isLoading, error } = useQuery({
@@ -62,7 +72,7 @@ function StaffPage() {
       search: search || undefined,
       role: selectedRole || undefined,
       branch_id: selectedBranch || undefined,
-      is_active: activeFilter || undefined,
+      is_active: activeFilter === 'all' ? undefined : activeFilter,
     }),
   })
 
@@ -90,11 +100,11 @@ function StaffPage() {
   })
 
   const handleAddUser = () => {
-    navigate('/staff/new')
+    navigate('/staff/new', { state: { returnTo: buildReturnTo(location) } })
   }
 
   const handleEditUser = (staffMember) => {
-    navigate(`/staff/${staffMember.user_id}/edit`)
+    navigate(`/staff/${staffMember.user_id}/edit`, { state: { returnTo: buildReturnTo(location) } })
   }
 
   const handleDeleteUser = (userId) => {
@@ -189,8 +199,7 @@ function StaffPage() {
                   className="pl-10"
                   value={search}
                   onChange={(e) => {
-                    setSearch(e.target.value)
-                    setPage(1)
+                    setFilters({ search: e.target.value, page: '' })
                   }}
                 />
               </div>
@@ -199,8 +208,7 @@ function StaffPage() {
               className="h-10 px-3 border rounded-md min-w-[150px]"
               value={selectedRole}
               onChange={(e) => {
-                setSelectedRole(e.target.value)
-                setPage(1)
+                setFilters({ role: e.target.value, page: '' })
               }}
             >
               <option value="">All Roles</option>
@@ -214,8 +222,7 @@ function StaffPage() {
                 className="h-10 px-3 border rounded-md min-w-[150px]"
                 value={selectedBranch}
                 onChange={(e) => {
-                  setSelectedBranch(e.target.value)
-                  setPage(1)
+                  setFilters({ branch: e.target.value, page: '' })
                 }}
               >
                 <option value="">All Branches</option>
@@ -230,13 +237,12 @@ function StaffPage() {
               className="h-10 px-3 border rounded-md"
               value={activeFilter}
               onChange={(e) => {
-                setActiveFilter(e.target.value)
-                setPage(1)
+                setFilters({ status: e.target.value, page: '' })
               }}
             >
-              <option value="">All Status</option>
               <option value="true">Active</option>
               <option value="false">Inactive</option>
+              <option value="all">All Status</option>
             </SelectField>
           </div>
         </CardContent>
