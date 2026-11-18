@@ -25,6 +25,14 @@ export const DRILL_TITLE = {
 
 /** "Morning 09:00-18:00", "09:00-20:00" or "Flexible" for the shift an attendance row belongs to. */
 export const shiftLabel = (sh) => (sh ? [sh.name, sh.start && sh.end ? `${sh.start}-${sh.end}` : null].filter(Boolean).join(' ') : '')
+/** A break time becomes a full date-time; a time earlier than the check-in belongs to the next day (night shift). */
+const breakStamp = (date, checkIn, b) => {
+  const next = (t) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return `${d.toISOString().slice(0, 10)}T${t}` }
+  const at = (t) => (checkIn && t < checkIn ? next(t) : `${date}T${t}`)
+  const start = at(b.start)
+  const end = at(b.end)
+  return { start, end: end <= start ? next(b.end) : end }
+}
 export const hhmm = (iso) => (iso ? String(iso).slice(11, 16) : '')
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
@@ -126,6 +134,18 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
   const [checkIn, setCheckIn] = useState(hhmm(target.check_in))
   const [checkOut, setCheckOut] = useState(hhmm(target.check_out))
   const [reason, setReason] = useState('')
+  // Breaks: null until loaded; edited as a list of {start,end} HH:MM and only sent when changed.
+  const [breaks, setBreaks] = useState(null)
+  const [breaksTouched, setBreaksTouched] = useState(false)
+  useEffect(() => {
+    if (!target.attendance_id) { setBreaks([]); return }
+    let live = true
+    attendanceService.getDayBreaks(target.attendance_id)
+      .then((r) => { if (live) setBreaks((r.data || []).filter((b) => b.end).map((b) => ({ start: hhmm(b.start), end: hhmm(b.end) }))) })
+      .catch(() => { if (live) setBreaks([]) })
+    return () => { live = false }
+  }, [target.attendance_id])
+  const editBreak = (i, patch) => { setBreaksTouched(true); setBreaks((l) => l.map((b, k) => (k === i ? { ...b, ...patch } : b))) }
   const currentExtra = String(target.manual_extend_hours || 0)
   const [extra, setExtra] = useState(currentExtra)
   const [error, setError] = useState('')
@@ -142,6 +162,7 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
         mode: choice,
         ...(shiftChanged ? { shift_id: shiftId || null } : {}),
         ...(choice === 'present' && Number(extra || 0) !== Number(currentExtra) ? { extend_hours: Number(extra || 0) } : {}),
+        ...(choice === 'present' && breaksTouched && breaks ? { breaks: breaks.filter((b) => b.start && b.end).map((b) => breakStamp(target.date, checkIn, b)) } : {}),
         ...(choice === 'present' ? { check_in: checkIn ? `${target.date}T${checkIn}` : undefined, check_out: checkOut ? `${target.date}T${checkOut}` : undefined } : {}),
         ...(choice !== 'present' && reason.trim() ? { reason: reason.trim() } : {}),
       })
@@ -243,6 +264,24 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
                 {target.extend_hours > (target.manual_extend_hours || 0) ? ` The late rules already added ${Math.round((target.extend_hours - (target.manual_extend_hours || 0)) * 100) / 100} h.` : ''}
                 {' '}Empty or 0 removes it.
               </p>
+            </div>
+            <div className="col-span-2">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Breaks{breaks && breaks.length ? ` (${breaks.length})` : ''}</span>
+                <Button type="button" variant="ghost" size="sm" disabled={!breaks} onClick={() => { setBreaksTouched(true); setBreaks((l) => [...(l || []), { start: '', end: '' }]) }}>+ Add break</Button>
+              </div>
+              {breaks === null && <p className="text-[12px] text-muted-foreground">Loading…</p>}
+              {breaks && breaks.length === 0 && <p className="text-[12px] text-muted-foreground">No breaks recorded. Break time is taken off the working hours.</p>}
+              <div className="space-y-2">
+                {(breaks || []).map((b, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <Input aria-label={`Break ${i + 1} start`} type="time" value={b.start} onChange={(e) => editBreak(i, { start: e.target.value })} />
+                    <span className="text-xs text-muted-foreground">to</span>
+                    <Input aria-label={`Break ${i + 1} end`} type="time" value={b.end} onChange={(e) => editBreak(i, { end: e.target.value })} />
+                    <Button type="button" variant="ghost" size="icon" aria-label={`Remove break ${i + 1}`} onClick={() => { setBreaksTouched(true); setBreaks((l) => l.filter((_, k) => k !== i)) }}><X className="h-4 w-4" /></Button>
+                  </div>
+                ))}
+              </div>
             </div>
             <p className="col-span-2 text-[12px] text-muted-foreground">
               Late, half day and overtime are worked out from these times and the shift rules, so they cannot be set by hand. Leave a time empty to keep what is there.
