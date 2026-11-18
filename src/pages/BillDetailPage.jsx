@@ -77,6 +77,8 @@ const paymentIcons = {
   upi: Smartphone,
 }
 
+import TokenFamily from '@/components/tokens/TokenFamily'
+
 function BillDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -629,8 +631,12 @@ function BillDetailPage() {
             <p className="text-gray-500">
               Created on {formatDateTime(bill.created_at)}
             </p>
+            {bill.token && (
+              <TokenFamily token={bill.token} onOpenBill={(id) => navigate(`/bills/${id}`)} className="mt-2" />
+            )}
           </div>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           {isPending && (
             <Button onClick={() => setCompleteBillModalOpen(true)} className="bg-green-600 hover:bg-green-700">

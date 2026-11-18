@@ -21,7 +21,8 @@ import { fuzzyMatch, fuzzyScore } from '@/lib/utils'
 import { printTokenSlip } from '@/components/TokenSlip'
 import TokenQrCode from '@/components/TokenQrCode'
 
-function CreateTokenModal({ open, onOpenChange, branchId }) {
+function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithProp = null }) {
+  const [groupWith, setGroupWith] = useState(null) // an earlier token of the family this one joins
   const { data: categoriesData } = useQuery({
     queryKey: ['token-categories'],
     queryFn: () => tokenService.getCategories(),
@@ -84,6 +85,7 @@ function CreateTokenModal({ open, onOpenChange, branchId }) {
       setNotes('')
       setCategoryId('')
       setCreatedToken(null)
+      setGroupWith(groupWithProp)
     }
   }, [open])
 
@@ -192,6 +194,16 @@ function CreateTokenModal({ open, onOpenChange, branchId }) {
     },
   })
 
+  // Same family, next person: keep the dialog open on a blank form tied to the token just made.
+  const addFamilyMember = () => {
+    setGroupWith(createdToken)
+    setCustomerSearch(''); setShowCustomerDropdown(false); setSelectedCustomer(null)
+    setNewCustomerMode(false); setNewCustomerName(''); setNewCustomerPhone('')
+    setItemSearch(''); setItemKindFilter('all'); setShowItemDropdown(false); setSelectedItems([])
+    setNotes(''); setCategoryId('')
+    setCreatedToken(null)
+  }
+
   const handleClose = (nextOpen) => {
     if (!nextOpen) setCreatedToken(null)
     onOpenChange(nextOpen)
@@ -232,6 +244,7 @@ function CreateTokenModal({ open, onOpenChange, branchId }) {
       package_ids: package_ids.length > 0 ? package_ids : undefined,
       notes: notes.trim() || undefined,
       category_id: categoryId || undefined,
+      group_with: groupWith?.id || undefined,
     })
   }
 
@@ -283,6 +296,9 @@ function CreateTokenModal({ open, onOpenChange, branchId }) {
               >
                 Print slip
               </Button>
+              <Button type="button" variant="outline" onClick={addFamilyMember}>
+                Add family member
+              </Button>
               <Button type="button" onClick={() => handleClose(false)}>
                 Done
               </Button>
@@ -291,8 +307,13 @@ function CreateTokenModal({ open, onOpenChange, branchId }) {
         ) : (
           <>
         <DialogHeader>
-          <DialogTitle>New Token</DialogTitle>
+          <DialogTitle>{groupWith ? 'New token for the family' : 'New Token'}</DialogTitle>
         </DialogHeader>
+        {groupWith && (
+          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+            Coming with <b>{groupWith.customer_name_snap}</b> ({groupWith.token_number}). Their tokens are linked, so billing shows who is still waiting.
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Customer search (billing-style) */}

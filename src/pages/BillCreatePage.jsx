@@ -13,6 +13,7 @@ import { attendanceService } from '@/services/attendance.service'
 import { rotationQueueService } from '@/services/rotationQueue.service'
 import { tokenService } from '@/services/token.service'
 import { parseTokenQrPayload } from '@/lib/tokenQr'
+import TokenFamily from '@/components/tokens/TokenFamily'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -130,6 +131,8 @@ function BillCreatePage() {
   const [customerSearch, setCustomerSearch] = useState('')
   const [selectedCustomer, setSelectedCustomer] = useState(null)
   const [consumedTokenId, setConsumedTokenId] = useState(null)
+  const [loadedToken, setLoadedToken] = useState(null) // the token used for this bill, with the people who came with it
+  const [loadingSiblingId, setLoadingSiblingId] = useState(null)
   const [tokenInput, setTokenInput] = useState('')
   const [loadingToken, setLoadingToken] = useState(false)
   const [showTokenDropdown, setShowTokenDropdown] = useState(false)
@@ -648,6 +651,28 @@ function BillCreatePage() {
     }
   }
 
+  // Keep the family's statuses fresh while this bill is open (someone else may bill a sibling).
+  const { data: liveTokenData } = useQuery({
+    queryKey: ['token', loadedToken?.id],
+    queryFn: () => tokenService.getToken(loadedToken.id),
+    enabled: !!loadedToken?.id,
+    refetchInterval: 20_000,
+  })
+  const liveToken = liveTokenData?.data || loadedToken
+
+  const loadSibling = async (member) => {
+    if (cartItems.length > 0 && !window.confirm(`Switch this bill to ${member.token_number} (${member.customer_name})? Items already added stay in the cart.`)) return
+    setLoadingSiblingId(member.id)
+    try {
+      const res = await tokenService.getToken(member.id)
+      await loadTokenIntoBill(res?.data)
+    } catch (err) {
+      toast.error(err.response?.data?.error?.message || 'Could not load that token')
+    } finally {
+      setLoadingSiblingId(null)
+    }
+  }
+
   // Load a token: prefill the customer + push pre-selected services into the cart with auto-allocation.
   const loadTokenIntoBill = async (token) => {
     if (!token) return
@@ -667,6 +692,7 @@ function BillCreatePage() {
     setCustomerSearch(customerForCart.customer_name || '')
     setShowCustomerDropdown(false)
     setConsumedTokenId(token.id)
+    setLoadedToken(token)
 
     // Push token services and packages into cart (allocate employees from check-in queue).
     const tokenItems = token.services_requested || []
@@ -1787,7 +1813,7 @@ function BillCreatePage() {
               onChange={(e) => {
                 setCustomerSearch(e.target.value)
                 setShowCustomerDropdown(true)
-                if (!e.target.value) { setSelectedCustomer(null); setConsumedTokenId(null) }
+                if (!e.target.value) { setSelectedCustomer(null); setConsumedTokenId(null); setLoadedToken(null) }
               }}
               onFocus={() => setShowCustomerDropdown(true)}
               onKeyDown={handleCustomerKeyDown}
@@ -1909,7 +1935,11 @@ function BillCreatePage() {
                       {t.token_number}
                     </span>
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium truncate">{t.customer_name_snap}</div>
+                      <div className="text-sm font-medium truncate">
+                        {t.customer_name_snap}
+                        {t.category && <span className="ml-1.5 rounded bg-primary/10 px-1 py-0.5 text-[10px] font-medium text-primary">{t.category.name}</span>}
+                        {t.group && <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-medium text-amber-800">family {t.group.size}</span>}
+                      </div>
                       {t.customer_phone_snap && (
                         <div className="text-xs text-gray-500">{t.customer_phone_snap}</div>
                       )}
@@ -1963,6 +1993,10 @@ function BillCreatePage() {
           </div>
         </div>
       </div>
+
+      {!isEdit && liveToken && (
+        <TokenFamily token={liveToken} onLoad={loadSibling} loadingId={loadingSiblingId} onOpenBill={(id) => window.open(`/bills/${id}`, '_blank')} className="shrink-0" />
+      )}
 
       {/* Main Content - Two Panels */}
       <div className={`flex flex-1 flex-col gap-4 lg:flex-row ${ovH}`}>

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { toast } from 'sonner'
-import { Plus, Printer, Ban, Loader2, QrCode, Tags } from 'lucide-react'
+import { Plus, Printer, Ban, Loader2, QrCode, Tags, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -49,6 +49,7 @@ export default function TokensPage() {
   const [statusFilter, setStatusFilter] = useState('open')
   const [createOpen, setCreateOpen] = useState(false)
   const [categoriesOpen, setCategoriesOpen] = useState(false)
+  const [groupWith, setGroupWith] = useState(null) // add a family member to this token
   const [categoryFilter, setCategoryFilter] = useState('') // '' = all, 'none' = uncategorised, else a category id
   const [selectedBranch, setSelectedBranch] = useState(userBranchId)
   const [qrToken, setQrToken] = useState(null)
@@ -108,7 +109,7 @@ export default function TokensPage() {
               Categories
             </Button>
           )}
-          <Button onClick={() => setCreateOpen(true)} disabled={!selectedBranch}>
+          <Button onClick={() => { setGroupWith(null); setCreateOpen(true) }} disabled={!selectedBranch}>
             <Plus className="h-4 w-4 mr-2" />
             New Token
           </Button>
@@ -186,6 +187,12 @@ export default function TokensPage() {
                     <span className="text-2xl font-bold tracking-wide text-primary">{t.token_number}</span>
                     <StatusBadge status={t.status} />
                   </div>
+                  {t.group && (
+                    <div className="mb-1 text-[11px] text-amber-800">
+                      Family of {t.group.size} · {t.group.pending ? `${t.group.pending} waiting` : 'all billed'}
+                      <span className="text-gray-500"> ({t.group.members.filter((m) => !m.is_self).map((m) => `${m.token_number.split('-').pop()} ${m.status === 'consumed' ? '✓' : m.status === 'open' ? '…' : '✗'}`).join(', ')})</span>
+                    </div>
+                  )}
                   {t.category && (
                     <span
                       className="mb-1 inline-block rounded px-1.5 py-0.5 text-[11px] font-medium text-white"
@@ -234,6 +241,17 @@ export default function TokensPage() {
                         type="button"
                         variant="ghost"
                         size="sm"
+                        onClick={() => { setGroupWith(t); setCreateOpen(true) }}
+                        title="Add a family member to this token"
+                      >
+                        <UserPlus className="h-4 w-4" />
+                      </Button>
+                    )}
+                    {t.status === 'open' && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
                         className="text-rose-600"
                         onClick={() => setCancelToken(t)}
                         disabled={cancelMutation.isPending}
@@ -261,6 +279,7 @@ export default function TokensPage() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         branchId={selectedBranch}
+        groupWith={groupWith}
       />
 
       <ConfirmDialog
