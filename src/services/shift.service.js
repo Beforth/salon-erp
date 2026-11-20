@@ -23,5 +23,8 @@ export const shiftService = {
   getEmployeeOverview: (employeeId, month) =>
     api.get('/shifts/employee-overview', { params: { employee_id: employeeId, month } }),
 
+  // Many employee/day cells in one request. cells: [{ employee_id, shift_date, shift_id | null }]; null clears the day.
+  bulkAssign: (cells) => api.post('/shifts/assignments/bulk', { cells }),
+
   removeAssignment: (id) => api.delete(`/shifts/assignments/${id}`),
 }
