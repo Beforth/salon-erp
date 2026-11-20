@@ -8,6 +8,8 @@ export const attendanceService = {
   markLeave: (data) => api.post('/attendance/leave/mark', data),
   runAutoClose: (data) => api.post('/attendance/run-auto-close', data),
   getMonthlyAttendance: (params) => api.get('/attendance/monthly', { params }),
+  // The signed-in person's own month (all branches). Used by My Attendance and the employee dashboard.
+  getMyMonthlyAttendance: (params) => api.get('/attendance/self/monthly', { params }),
   updateTimes: (data) => api.post('/attendance/update-times', data),
   markDay: (data) => api.post('/attendance/mark-day', data),
   getDayBreaks: (attendanceId) => api.get(`/attendance/day/${attendanceId}/breaks`),
