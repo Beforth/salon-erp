@@ -15,6 +15,7 @@ import SalesReport from '@/components/reports/SalesReport'
 import CustomersReport from '@/components/reports/CustomersReport'
 import StaffReport from '@/components/reports/StaffReport'
 import AttendanceDailyReport from '@/components/reports/AttendanceDailyReport'
+import AttendanceRegisterReport from '@/components/reports/AttendanceRegisterReport'
 import AttendanceSummaryReport from '@/components/reports/AttendanceSummaryReport'
 import CatalogReport from '@/components/reports/CatalogReport'
 import TokensReport from '@/components/reports/TokensReport'
@@ -34,6 +35,7 @@ const REPORTS = [
   { id: 'staff', group: 'People', label: 'Staff', hint: 'Services and revenue per employee', icon: Star, roles: MGR, range: true, branch: 'optional', Comp: StaffReport },
   { id: 'attendance-daily', group: 'People', label: 'Daily attendance', hint: 'Who is in, late or absent on one day', icon: CalendarCheck, roles: MGR, range: true, day: true, branch: 'optional', Comp: AttendanceDailyReport },
   { id: 'attendance-summary', group: 'People', label: 'Attendance summary', hint: 'Days present, late, absent and overtime per person', icon: CalendarDays, roles: MGR, range: true, branch: 'optional', Comp: AttendanceSummaryReport },
+  { id: 'attendance-register', group: 'People', label: 'Monthly register', hint: 'Check in and check out for every date, printable on A4', icon: CalendarDays, roles: MGR, range: false, branch: 'optional', Comp: AttendanceRegisterReport },
   { id: 'staff-incentives', group: 'People', label: 'Staff incentives', hint: 'Monthly incentive payouts', icon: TrendingUp, roles: MGR, range: false, branch: 'none', legacy: true },
   { id: 'tokens', group: 'Sales', label: 'Tokens', hint: 'Tokens issued per category and how they ended', icon: Ticket, roles: MGR, range: true, branch: 'optional', Comp: TokensReport },
   { id: 'catalog', group: 'Catalog', label: 'Services & products', hint: 'What sells, what is slowing', icon: Scissors, roles: MGR, range: true, branch: 'optional', Comp: CatalogReport },
@@ -199,7 +201,7 @@ export default function ReportsPage() {
           ) : active.legacy ? (
             <LegacyReports activeReport={active.id} selectedBranch={branchId} startDate={from} endDate={to} />
           ) : (
-            <active.Comp key={`${active.id}-${from}-${to}-${branchId}`} from={from} to={to} branchId={branchId} />
+            <active.Comp key={`${active.id}-${from}-${to}-${branchId}`} from={from} to={to} branchId={branchId} branchName={allBranches.find((b) => b.id === branchId)?.name || 'All branches'} />
           )}
         </div>
       </div>
