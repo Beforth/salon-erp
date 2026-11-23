@@ -64,7 +64,7 @@ const PersonBlock = memo(function PersonBlock({ p, weekdays, monthLabel }) {
         <span className="ml-auto text-xs text-muted-foreground">{p.days.reduce((n, d) => n + (d.hours || 0), 0).toFixed(1)} h · Present {p.present} · Absent {p.absent} · Leave {p.leave}</span>
       </div>
       <div className="overflow-x-auto rounded-md border">
-        <table className="w-full min-w-[900px] table-fixed border-collapse text-center text-[11px]">
+        <table className="w-full min-w-[1400px] table-fixed border-collapse text-center text-[11px]">
           <thead>
             <tr className="border-b-2">
               <th className="w-20 border-r-2 px-2 py-1 text-right font-normal" />
@@ -98,6 +98,11 @@ export default function AttendanceRegisterReport({ to, branchId, branchName }) {
   const [perPage, setPerPage] = useState(2)
   const [edit, setEdit] = useState(null)
   const hovered = useRef(null)
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ['hub-attendance', 'register', month, branchId],
+    queryFn: () => reportsService.hubAttendanceRegister({ month, branch_id: branchId || undefined }).then((r) => r.data),
+    enabled: /^\d{4}-\d{2}$/.test(month),
+  })
   const qc = useQueryClient()
   const monthLabel = monthTitle(month)
   const dayArgs = (empId, d) => {
