@@ -82,6 +82,7 @@ function ExpensesPage() {
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
   const canCreateCategory = isOwner || user?.role === 'manager'
+  const canDeleteExpense = isOwner || user?.role === 'manager' || user?.role === 'cashier'
 
   const searchRef = useRef(null)
 
@@ -527,7 +528,7 @@ function ExpensesPage() {
                             >
                               <Pencil className="h-4 w-4" />
                             </Button>
-                            {isOwner && (
+                            {canDeleteExpense && (
                               <Button
                                 variant="ghost"
                                 size="sm"

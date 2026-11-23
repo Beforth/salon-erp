@@ -158,6 +158,7 @@ function StaffFormPage() {
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
+  const canMerge = isOwner || user?.role === 'manager' || user?.role === 'cashier'
   const isEditing = !!id
 
   const [formData, setFormData] = useState(initialFormData)
@@ -372,7 +373,7 @@ function StaffFormPage() {
   const { data: mergeCandidates } = useQuery({
     queryKey: ['merge-candidates'],
     queryFn: () => userService.getUsers({ role: 'employee,manager,cashier', is_active: 'true', limit: 500 }),
-    enabled: isEditing && isOwner,
+    enabled: isEditing && canMerge,
   })
   const mergeAccountMutation = useMutation({
     mutationFn: ({ oldId, keepId }) => userService.mergeAccount(oldId, keepId),
@@ -683,7 +684,7 @@ function StaffFormPage() {
         </div>
       )}
 
-      {isEditing && isOwner && userData?.data && !userData.data.merged_into_id && userData.data.is_active !== false && (
+      {isEditing && canMerge && userData?.data && !userData.data.merged_into_id && userData.data.is_active !== false && (
         <Card>
           <CardContent className="p-4 space-y-2">
             <p className="text-sm font-medium">Same person has another account?</p>

@@ -49,6 +49,7 @@ function StaffPage() {
   const navigate = useNavigate()
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
+  const canDeactivate = isOwner || user?.role === 'manager' || user?.role === 'cashier'
 
   const location = useLocation()
   // Filters live in the URL so they survive going to the edit page and back.
@@ -368,7 +369,7 @@ function StaffPage() {
                         >
                           <Pencil className="h-4 w-4" />
                         </Button>
-                        {isOwner && staff.user_id !== user?.id && (
+                        {canDeactivate && staff.user_id !== user?.id && (isOwner || !['owner', 'developer'].includes(staff.role)) && (
                           <Button
                             variant="ghost"
                             size="sm"
