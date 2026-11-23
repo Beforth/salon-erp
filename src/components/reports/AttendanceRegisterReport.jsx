@@ -14,6 +14,7 @@ const monthTitle = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-I
 /** What a day shows in the check-in / check-out rows. A worked day shows the times; leave and absent show a letter. */
 function cellText(day, which) {
   if (!day.kind) return ''
+  if (which === 'hours') return day.hours ? String(day.hours) : ''
   if (day.kind === 'absent') return which === 'in' ? 'A' : ''
   if (day.kind === 'leave') return which === 'in' ? 'L' : ''
   return which === 'in' ? day.in || '' : day.out || ''
@@ -26,9 +27,9 @@ function printHtml({ data, people, branchName, perPage }) {
   const table = (p) => {
     const th = p.days.map((d, i) => `<th class="${data.weekdays[i] === 0 ? 'sun' : ''}">${d.d}<small>${DOW[data.weekdays[i]]}</small></th>`).join('')
     const row = (label, which) => `<tr><th class="lab">${label}</th>${p.days.map((d, i) => `<td class="${data.weekdays[i] === 0 ? 'sun' : ''} ${d.kind === 'absent' ? 'abs' : ''}">${esc(cellText(d, which))}</td>`).join('')}</tr>`
-    return `<table><thead><tr><th class="lab"></th>${th}</tr></thead><tbody>${row('Check in', 'in')}${row('Check out', 'out')}</tbody></table>`
+    return `<table><thead><tr><th class="lab"></th>${th}</tr></thead><tbody>${row('Check in', 'in')}${row('Check out', 'out')}${row('Hours', 'hours')}</tbody></table>`
   }
-  const body = pages.map((pg) => `<section class="page"><h1>Attendance register — ${esc(monthTitle(data.month))} <small>${esc(branchName || 'All branches')}</small></h1>${pg.map((p) => `<div class="block">${head(p)}${table(p)}</div>`).join('')}<p class="foot">A = absent · L = leave · blank = no record · shaded columns are Sundays</p></section>`).join('')
+  const body = pages.map((pg) => `<section class="page"><h1>Attendance register — ${esc(monthTitle(data.month))} <small>${esc(branchName || 'All branches')}</small></h1>${pg.map((p) => `<div class="block">${head(p)}${table(p)}</div>`).join('')}<p class="foot">Hours = time worked after breaks · A = absent · L = leave · blank = no record · shaded columns are Sundays</p></section>`).join('')
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Attendance register ${esc(data.month)}</title><style>
   @page { size: A4 landscape; margin: 10mm; }
   * { box-sizing: border-box; }
@@ -116,7 +117,7 @@ export default function AttendanceRegisterReport({ to, branchId, branchName }) {
                 <div className="mb-1 flex flex-wrap items-baseline gap-x-4 text-sm">
                   <span className="font-semibold">{p.name}</span>
                   <span className="text-muted-foreground">Biometric id : {p.biometric_id || '—'}</span>
-                  <span className="ml-auto text-xs text-muted-foreground">Present {p.present} · Absent {p.absent} · Leave {p.leave}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">{p.days.reduce((n, d) => n + (d.hours || 0), 0).toFixed(1)} h · Present {p.present} · Absent {p.absent} · Leave {p.leave}</span>
                 </div>
                 <div className="overflow-x-auto rounded-md border">
                   <table className="w-full min-w-[900px] table-fixed border-collapse text-center text-[11px]">
@@ -129,7 +130,7 @@ export default function AttendanceRegisterReport({ to, branchId, branchName }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {[['Check in', 'in'], ['Check out', 'out']].map(([label, which]) => (
+                      {[['Check in', 'in'], ['Check out', 'out'], ['Hours', 'hours']].map(([label, which]) => (
                         <tr key={which} className="border-t">
                           <th className="border-r-2 px-2 py-2 text-right text-xs font-normal">{label}</th>
                           {p.days.map((d, i) => (

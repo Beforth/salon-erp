@@ -134,6 +134,11 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
   const [checkIn, setCheckIn] = useState(hhmm(target.check_in))
   const [checkOut, setCheckOut] = useState(hhmm(target.check_out))
   const [reason, setReason] = useState('')
+  const { data: lastBill } = useQuery({
+    queryKey: ['hub-attendance', 'last-bill', target.employee_id, target.date, target.branch_id || ''],
+    queryFn: () => reportsService.hubAttendanceLastBill({ employee_id: target.employee_id, date: target.date, branch_id: target.branch_id || undefined }).then((r) => r.data),
+    staleTime: 60000,
+  })
   // Breaks: null until loaded; edited as a list of {start,end} HH:MM and only sent when changed.
   const [breaks, setBreaks] = useState(null)
   const [breaksTouched, setBreaksTouched] = useState(false)
@@ -195,6 +200,12 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
         <div className="rounded-lg border bg-muted/40 px-3 py-2 text-[13px]">
           Now: <KindBadge row={target} />
           {target.check_in && <span className="ml-2 text-muted-foreground">{hhmm(target.check_in)} to {hhmm(target.check_out) || '—'}</span>}
+          {target.hours > 0 && <p className="mt-1 text-[12px] text-muted-foreground">Worked {target.hours} h after breaks{target.break_minutes ? ` (${target.break_minutes} min break)` : ''}.</p>}
+          {lastBill && (
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              {lastBill.last_bill_at ? <>Last bill done at <span className="font-semibold text-foreground">{hhmm(lastBill.last_bill_at)}</span> · {lastBill.bills} bill{lastBill.bills === 1 ? '' : 's'} that day</> : 'No bills done by this person that day.'}
+            </p>
+          )}
           {target.auto && <p className="mt-1 text-[12px] text-muted-foreground">The system marked this day itself because nobody punched.</p>}
         </div>
 
