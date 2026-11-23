@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { memo, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Printer } from 'lucide-react'
 import { toast } from 'sonner'
 import { reportsService } from '@/services/reports.service'
@@ -54,33 +54,83 @@ function printHtml({ data, people, branchName, perPage }) {
   </style></head><body>${body}<script>window.onload=function(){window.print()}</script></body></html>`
 }
 
+/** One person's month. Memoised so opening a day (or typing in search) does not redraw every other person. */
+const PersonBlock = memo(function PersonBlock({ p, weekdays, monthLabel }) {
+  return (
+    <div>
+      <div className="mb-1 flex flex-wrap items-baseline gap-x-4 text-sm">
+        <span className="font-semibold">{p.name}</span>
+        <span className="text-muted-foreground">Biometric id : {p.biometric_id || '—'}</span>
+        <span className="ml-auto text-xs text-muted-foreground">{p.days.reduce((n, d) => n + (d.hours || 0), 0).toFixed(1)} h · Present {p.present} · Absent {p.absent} · Leave {p.leave}</span>
+      </div>
+      <div className="overflow-x-auto rounded-md border">
+        <table className="w-full min-w-[900px] table-fixed border-collapse text-center text-[11px]">
+          <thead>
+            <tr className="border-b-2">
+              <th className="w-20 border-r-2 px-2 py-1 text-right font-normal" />
+              {p.days.map((d, i) => (
+                <th key={d.d} className={`py-1 font-semibold ${weekdays[i] === 0 ? 'bg-muted' : ''}`}>{d.d}<div className="text-[9px] font-normal text-muted-foreground">{DOW[weekdays[i]]}</div></th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {[['Check in', 'in'], ['Check out', 'out'], ['Hours', 'hours']].map(([label, which]) => (
+              <tr key={which} className="border-t">
+                <th className="border-r-2 px-2 py-2 text-right text-xs font-normal">{label}</th>
+                {p.days.map((d, i) => (
+                  <td key={d.d} className={`p-0 tabular-nums ${weekdays[i] === 0 ? 'bg-muted' : ''} ${d.kind === 'absent' ? 'font-bold text-rose-600' : ''}`}>
+                    <button type="button" data-emp={p.employee_id} data-day={d.d} aria-label={`${p.name}, ${d.d} ${monthLabel}`} className="block w-full cursor-pointer py-2 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{cellText(d, which) || <span className="text-transparent">·</span>}</button>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+})
+
 /** Printable monthly register: one block per person, a column per date, check in and check out rows. */
 export default function AttendanceRegisterReport({ to, branchId, branchName }) {
   const [month, setMonth] = useState(() => String(to || '').slice(0, 7))
   const [q, setQ] = useState('')
   const [perPage, setPerPage] = useState(2)
   const [edit, setEdit] = useState(null)
-  const [opening, setOpening] = useState(false)
-  // Open one person's day for correction: times, breaks, shift, present / absent / leave.
-  const openDay = async (p, d) => {
-    if (opening) return
-    setOpening(true)
-    const date = `${month}-${String(d.d).padStart(2, '0')}`
+  const hovered = useRef(null)
+  const qc = useQueryClient()
+  const monthLabel = monthTitle(month)
+  const dayArgs = (empId, d) => {
+    const date = `${month}-${String(d).padStart(2, '0')}`
+    return { date, daysParams: { employee_id: empId, start_date: date, end_date: date, branch_id: branchId || undefined } }
+  }
+  const daysQuery = (empId, d) => {
+    const { date, daysParams } = dayArgs(empId, d)
+    return { queryKey: ['hub-attendance', 'register-day', empId, date, branchId || ''], queryFn: () => reportsService.hubAttendanceDays(daysParams).then((r) => r.data), staleTime: 30000 }
+  }
+  // Warm what the panel needs as soon as the pointer is over a day, so the click opens at once.
+  const onGridHover = (e) => {
+    const b = e.target.closest?.('button[data-emp]')
+    if (!b || b === hovered.current) return
+    hovered.current = b
+    const { date } = dayArgs(b.dataset.emp, b.dataset.day)
+    qc.prefetchQuery(daysQuery(b.dataset.emp, b.dataset.day))
+    qc.prefetchQuery({ queryKey: ['hub-attendance', 'last-bill', b.dataset.emp, date, ''], queryFn: () => reportsService.hubAttendanceLastBill({ employee_id: b.dataset.emp, date }).then((r) => r.data), staleTime: 60000 })
+  }
+  const onGridClick = async (e) => {
+    const b = e.target.closest?.('button[data-emp]')
+    if (!b) return
+    const person = (data?.people || []).find((x) => x.employee_id === b.dataset.emp)
+    if (!person) return
+    const date = dayArgs(person.employee_id, b.dataset.day).date
     try {
-      const r = await reportsService.hubAttendanceDays({ employee_id: p.employee_id, start_date: date, end_date: date, branch_id: branchId || undefined })
-      const row = r.data?.days?.[0]
-      setEdit(row ? { ...row, name: p.name } : { employee_id: p.employee_id, name: p.name, date, kind: 'unmarked', branch_id: branchId || undefined })
+      const r = await qc.fetchQuery(daysQuery(person.employee_id, b.dataset.day))
+      const row = r?.days?.[0]
+      setEdit(row ? { ...row, name: person.name } : { employee_id: person.employee_id, name: person.name, date, kind: 'unmarked', branch_id: branchId || undefined })
     } catch {
       toast.error('Could not open this day')
-    } finally {
-      setOpening(false)
     }
   }
-  const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['hub-attendance', 'register', month, branchId],
-    queryFn: () => reportsService.hubAttendanceRegister({ month, branch_id: branchId || undefined }).then((r) => r.data),
-    enabled: /^\d{4}-\d{2}$/.test(month),
-  })
   const people = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const all = data?.people || []
@@ -111,40 +161,8 @@ export default function AttendanceRegisterReport({ to, branchId, branchName }) {
         }
       >
         {isLoading ? <ReportLoading /> : error ? <ReportError error={error} retry={refetch} /> : people.length === 0 ? <Empty>No staff to show.</Empty> : (
-          <div className="space-y-6">
-            {people.map((p) => (
-              <div key={p.employee_id}>
-                <div className="mb-1 flex flex-wrap items-baseline gap-x-4 text-sm">
-                  <span className="font-semibold">{p.name}</span>
-                  <span className="text-muted-foreground">Biometric id : {p.biometric_id || '—'}</span>
-                  <span className="ml-auto text-xs text-muted-foreground">{p.days.reduce((n, d) => n + (d.hours || 0), 0).toFixed(1)} h · Present {p.present} · Absent {p.absent} · Leave {p.leave}</span>
-                </div>
-                <div className="overflow-x-auto rounded-md border">
-                  <table className="w-full min-w-[900px] table-fixed border-collapse text-center text-[11px]">
-                    <thead>
-                      <tr className="border-b-2">
-                        <th className="w-20 border-r-2 px-2 py-1 text-right font-normal" />
-                        {p.days.map((d, i) => (
-                          <th key={d.d} className={`py-1 font-semibold ${data.weekdays[i] === 0 ? 'bg-muted' : ''}`}>{d.d}<div className="text-[9px] font-normal text-muted-foreground">{DOW[data.weekdays[i]]}</div></th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[['Check in', 'in'], ['Check out', 'out'], ['Hours', 'hours']].map(([label, which]) => (
-                        <tr key={which} className="border-t">
-                          <th className="border-r-2 px-2 py-2 text-right text-xs font-normal">{label}</th>
-                          {p.days.map((d, i) => (
-                            <td key={d.d} className={`p-0 tabular-nums ${data.weekdays[i] === 0 ? 'bg-muted' : ''} ${d.kind === 'absent' ? 'font-bold text-rose-600' : ''}`}>
-                              <button type="button" onClick={() => openDay(p, d)} title={`${p.name} · ${d.d} ${monthTitle(month)} — click to change times, add breaks or mark leave`} className="block w-full cursor-pointer py-2 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{cellText(d, which) || <span className="text-transparent">·</span>}</button>
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))}
+          <div className="space-y-6" onClick={onGridClick} onMouseOver={onGridHover}>
+            {people.map((p) => <PersonBlock key={p.employee_id} p={p} weekdays={data.weekdays} monthLabel={monthLabel} />)}
           </div>
         )}
       </Panel>
