@@ -4,11 +4,23 @@ import { reportsService } from '@/services/reports.service'
 import SearchBox from './SearchBox'
 import { DataTable, Empty, ExportMenu, Kpi, Panel, ReportError, ReportLoading } from './ReportKit'
 import { DaysDrawer } from './AttendanceDrawers'
+import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
+import { exportAttendanceGrid } from '@/lib/export-utils'
 
 /** A range, one line per person. Every number opens the days behind it. */
 export default function AttendanceSummaryReport({ from, to, branchId }) {
   const [drill, setDrill] = useState(null)
   const [q, setQ] = useState('')
+  const [gridBusy, setGridBusy] = useState(false)
+  const downloadGrid = async () => {
+    setGridBusy(true)
+    try {
+      const r = await reportsService.hubAttendanceGrid({ start_date: from, end_date: to, branch_id: branchId || undefined })
+      if (!r.data?.rows?.length) toast.info('No punches in this period')
+      else exportAttendanceGrid(r.data.rows, r.data.range.from, r.data.range.to, `attendance-grid-${from}-to-${to}`)
+    } catch { toast.error('Could not export the grid') } finally { setGridBusy(false) }
+  }
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['hub-attendance', 'summary', from, to, branchId],
     queryFn: () => reportsService.hubAttendanceSummary({ start_date: from, end_date: to, branch_id: branchId || undefined }).then((r) => r.data),
@@ -44,7 +56,7 @@ export default function AttendanceSummaryReport({ from, to, branchId }) {
       <Panel
         title="Attendance summary"
         subtitle="Click any number to see its days and correct them. Days the system closed because nobody punched count as absent."
-        action={<div className="flex items-center gap-2"><SearchBox value={q} onChange={setQ} /><ExportMenu rows={exportRows} filename={`attendance-summary-${from}-to-${to}`} title={`Attendance summary ${from} to ${to}`} /></div>}
+        action={<div className="flex items-center gap-2"><SearchBox value={q} onChange={setQ} /><Button variant="outline" size="sm" onClick={downloadGrid} disabled={gridBusy}>{gridBusy ? 'Preparing…' : 'Export grid'}</Button><ExportMenu rows={exportRows} filename={`attendance-summary-${from}-to-${to}`} title={`Attendance summary ${from} to ${to}`} /></div>}
       >
         {data.rows.length === 0 ? <Empty>No staff for this branch.</Empty> : shown.length === 0 ? <Empty>No one matches "{q}".</Empty> : (
           <DataTable

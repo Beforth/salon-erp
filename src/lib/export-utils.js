@@ -469,3 +469,37 @@ function formatCurrency(value) {
     maximumFractionDigits: 0,
   }).format(value)
 }
+
+
+/**
+ * Month grid, one block per person:
+ *   Name  Biometric id : 33
+ *            1      2      3 ...
+ *   check in 09:20  10:10
+ *   check out 18:30 19:00
+ * people: [{ name, biometric_id, days: { 'YYYY-MM-DD': { check_in, check_out } } }]
+ */
+export function exportAttendanceGrid(people, from, to, filename) {
+  if (!people?.length) return
+  const dates = []
+  for (let t = new Date(`${from}T00:00:00Z`); t <= new Date(`${to}T00:00:00Z`); t = new Date(t.getTime() + 86400000)) dates.push(t.toISOString().slice(0, 10))
+  const multiMonth = from.slice(0, 7) !== to.slice(0, 7)
+  const dayLabel = (d) => (multiMonth ? `${Number(d.slice(8))}/${Number(d.slice(5, 7))}` : String(Number(d.slice(8))))
+  const cell = (v, style = '') => `<Cell${style ? ` ss:StyleID="${style}"` : ''}><Data ss:Type="String">${escapeXml(v ?? '')}</Data></Cell>`
+  let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<?mso-application progid="Excel.Sheet"?>\n'
+  xml += '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n'
+  xml += '<Styles><Style ss:ID="Title"><Font ss:Bold="1" ss:Size="12"/></Style>'
+  xml += '<Style ss:ID="Head"><Font ss:Bold="1"/><Alignment ss:Horizontal="Center"/><Borders><Border ss:Position="Top" ss:LineStyle="Continuous" ss:Weight="2"/><Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="2"/></Borders></Style>'
+  xml += '<Style ss:ID="Label"><Font ss:Bold="1"/><Alignment ss:Horizontal="Right"/></Style>'
+  xml += '<Style ss:ID="Time"><Alignment ss:Horizontal="Center"/></Style></Styles>\n'
+  xml += `<Worksheet ss:Name="Attendance"><Table><Column ss:Width="70"/>${dates.map(() => '<Column ss:Width="46"/>').join('')}\n`
+  for (const p of people) {
+    xml += `<Row>${cell(`${p.name}   Biometric id : ${p.biometric_id ?? '-'}`, 'Title')}</Row>\n`
+    xml += `<Row>${cell('', 'Head')}${dates.map((d) => cell(dayLabel(d), 'Head')).join('')}</Row>\n`
+    xml += `<Row>${cell('check in', 'Label')}${dates.map((d) => cell(p.days[d]?.check_in || '', 'Time')).join('')}</Row>\n`
+    xml += `<Row>${cell('check out', 'Label')}${dates.map((d) => cell(p.days[d]?.check_out || '', 'Time')).join('')}</Row>\n`
+    xml += '<Row></Row>\n'
+  }
+  xml += '</Table></Worksheet></Workbook>'
+  downloadBlob(new Blob([xml], { type: 'application/vnd.ms-excel' }), `${filename}_${getDateSuffix()}.xls`)
+}
