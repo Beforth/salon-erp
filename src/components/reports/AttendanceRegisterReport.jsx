@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { reportsService } from '@/services/reports.service'
 import { Button } from '@/components/ui/button'
 import { Empty, Panel, ReportError, ReportLoading } from './ReportKit'
+import { MarkDayDrawer } from './AttendanceDrawers'
 
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -57,6 +58,23 @@ export default function AttendanceRegisterReport({ to, branchId, branchName }) {
   const [month, setMonth] = useState(() => String(to || '').slice(0, 7))
   const [q, setQ] = useState('')
   const [perPage, setPerPage] = useState(2)
+  const [edit, setEdit] = useState(null)
+  const [opening, setOpening] = useState(false)
+  // Open one person's day for correction: times, breaks, shift, present / absent / leave.
+  const openDay = async (p, d) => {
+    if (opening) return
+    setOpening(true)
+    const date = `${month}-${String(d.d).padStart(2, '0')}`
+    try {
+      const r = await reportsService.hubAttendanceDays({ employee_id: p.employee_id, start_date: date, end_date: date, branch_id: branchId || undefined })
+      const row = r.data?.days?.[0]
+      setEdit(row ? { ...row, name: p.name } : { employee_id: p.employee_id, name: p.name, date, kind: 'unmarked', branch_id: branchId || undefined })
+    } catch {
+      toast.error('Could not open this day')
+    } finally {
+      setOpening(false)
+    }
+  }
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['hub-attendance', 'register', month, branchId],
     queryFn: () => reportsService.hubAttendanceRegister({ month, branch_id: branchId || undefined }).then((r) => r.data),
@@ -79,7 +97,7 @@ export default function AttendanceRegisterReport({ to, branchId, branchName }) {
     <div className="space-y-4">
       <Panel
         title="Monthly attendance register"
-        subtitle="Every date of the month with each person's check in and check out. Print it on A4 landscape (choose 'Save as PDF' for a file)."
+        subtitle="Every date of the month with each person's check in and check out. Click any date to change the times, add breaks or mark leave. Print it on A4 landscape (choose 'Save as PDF' for a file)."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} aria-label="Month" className="h-8 rounded-md border bg-background px-2 text-xs" />
@@ -115,7 +133,9 @@ export default function AttendanceRegisterReport({ to, branchId, branchName }) {
                         <tr key={which} className="border-t">
                           <th className="border-r-2 px-2 py-2 text-right text-xs font-normal">{label}</th>
                           {p.days.map((d, i) => (
-                            <td key={d.d} className={`py-2 tabular-nums ${data.weekdays[i] === 0 ? 'bg-muted' : ''} ${d.kind === 'absent' ? 'font-bold text-rose-600' : ''}`}>{cellText(d, which)}</td>
+                            <td key={d.d} className={`p-0 tabular-nums ${data.weekdays[i] === 0 ? 'bg-muted' : ''} ${d.kind === 'absent' ? 'font-bold text-rose-600' : ''}`}>
+                              <button type="button" onClick={() => openDay(p, d)} title={`${p.name} · ${d.d} ${monthTitle(month)} — click to change times, add breaks or mark leave`} className="block w-full cursor-pointer py-2 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{cellText(d, which) || <span className="text-transparent">·</span>}</button>
+                            </td>
                           ))}
                         </tr>
                       ))}
@@ -127,6 +147,7 @@ export default function AttendanceRegisterReport({ to, branchId, branchName }) {
           </div>
         )}
       </Panel>
+      {edit && <MarkDayDrawer target={edit} onClose={() => setEdit(null)} />}
     </div>
   )
 }
