@@ -30,13 +30,16 @@ function BreakdownChart({ data }) {
   const all = { service: data.by_service, package: data.by_package, product: data.by_product, day: byDay }[cat]
   const ranked = cat !== 'day' // days keep their calendar order; the rest rank by the measure
   const top = (ranked ? all.slice().sort((a, b) => b[measure] - a[measure]).slice(0, 10) : all).map((r) => ({ ...r, label: r.name.length > 22 ? `${r.name.slice(0, 21)}…` : r.name }))
+  // Pie and donut show every section (a share of the whole); bars, columns and lines stay a top-10 ranking.
+  const slices = (ranked ? all.slice().sort((a, b) => b[measure] - a[measure]) : all).filter((r) => r[measure] > 0).map((r) => ({ ...r, label: r.name.length > 22 ? `${r.name.slice(0, 21)}…` : r.name }))
+  const sliceHeight = Math.max(300, slices.length * 12 + 100)
   const avg = all.length ? all.reduce((n, r) => n + r[measure], 0) / all.length : 0
   const fmt = (v) => (measure === 'revenue' ? money(v) : v)
   const noun = { service: 'services', package: 'packages', product: 'products', day: 'days' }[cat]
   return (
     <Panel
       title="Breakdown chart"
-      subtitle={`Top 10 ${noun} by ${measure === 'revenue' ? 'revenue' : 'times done'} · average per ${cat}: ${fmt(Math.round(avg * 100) / 100)}`}
+      subtitle={`${shape === 'donut' || shape === 'pie' ? `All ${slices.length} ${noun}` : `Top 10 ${noun}`} by ${measure === 'revenue' ? 'revenue' : 'times done'} · average per ${cat}: ${fmt(Math.round(avg * 100) / 100)}`}
       action={
         <div className="flex flex-wrap gap-2">
           <Seg label="Category" value={cat} onChange={setCat} options={[['service', 'Services'], ['package', 'Packages'], ['product', 'Products'], ['day', 'By day']]} />
@@ -49,8 +52,8 @@ function BreakdownChart({ data }) {
         <>
           {shape === 'bar' && <HorizontalBarChart data={top} dataKey={measure} nameKey="label" height={Math.max(220, top.length * 34 + 40)} format={fmt} yWidth={140} leftMargin={20} />}
           {shape === 'column' && <SimpleBarChart data={top} dataKey={measure} xKey="label" height={300} format={fmt} />}
-          {shape === 'donut' && <DonutChart data={top} dataKey={measure} nameKey="label" height={300} format={fmt} />}
-          {shape === 'pie' && <SimplePieChart data={top} dataKey={measure} nameKey="label" height={300} format={fmt} />}
+          {shape === 'donut' && <DonutChart data={slices} dataKey={measure} nameKey="label" height={sliceHeight} format={fmt} showValue />}
+          {shape === 'pie' && <SimplePieChart data={slices} dataKey={measure} nameKey="label" height={sliceHeight} format={fmt} showValue />}
           {shape === 'area' && <RevenueAreaChart data={top} dataKey={measure} xKey="label" height={300} format={fmt} axisFormat={compact} />}
           {shape === 'line' && <TrendLineChart data={top} lines={[{ dataKey: measure, name: measure === 'revenue' ? 'Revenue' : 'Times' }]} xKey="label" height={300} format={fmt} />}
         </>

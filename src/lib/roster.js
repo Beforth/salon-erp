@@ -41,6 +41,29 @@ export const inRect = (rc, r, c) => r >= rc.r0 && r <= rc.r1 && c >= rc.c0 && c 
 
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 
+/**
+ * One shift on a repeating pattern: `on` days with the shift, then `off` days that are left exactly as they are (so another shift can fill them).
+ * off = 0 is the plain "same shift every day". Each employee's pattern starts on the first date given.
+ */
+export function patternCells(ids, dates, shiftId, on, off) {
+  const onN = Math.max(1, Math.floor(on) || 1)
+  const offN = Math.max(0, Math.floor(off) || 0)
+  const cycle = onN + offN
+  const cells = []
+  ids.forEach((employeeId) => {
+    dates.forEach((date, i) => { if (i % cycle < onN) cells.push({ employeeId, date, shiftId }) })
+  })
+  return cells
+}
+
+/** Same pattern, but running down a single day's column: employee 1 on, employee 2 off, … (a vertical selection). */
+export function patternCellsDown(ids, date, shiftId, on, off) {
+  const onN = Math.max(1, Math.floor(on) || 1)
+  const offN = Math.max(0, Math.floor(off) || 0)
+  const cycle = onN + offN
+  return ids.flatMap((employeeId, i) => (i % cycle < onN ? [{ employeeId, date, shiftId }] : []))
+}
+
 /** Shift-id matrix (rows × cols) for a rectangle; null = empty cell. */
 export function readMatrix(rc, rows, dates, lookup) {
   const out = []

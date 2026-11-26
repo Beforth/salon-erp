@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { toast } from 'sonner'
 import {
@@ -25,7 +25,6 @@ import { attendanceService } from '@/services/attendance.service'
 import { branchService } from '@/services/branch.service'
 import { machineService } from '@/services/machine.service'
 import { formatWorkedHours } from '@/lib/utils'
-import { PagedBody } from '@/components/ui/pager'
 
 const STATUS_META = {
   on_floor:     { label: 'On floor',     badge: 'success',     icon: CheckCircle2 },
@@ -112,6 +111,17 @@ export default function AttendancePage() {
   const [rosterSearch, setRosterSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [rowCursor, setRowCursor] = useState(0)
+  const [calendarSearch, setCalendarSearch] = useState('') // "Find employee" on the monthly sheet (filters in the browser)
+  const [rosterPage, setRosterPage] = useState(1)
+  const [rosterPageSize, setRosterPageSize] = useState(25)
+  const [debouncedRosterSearch, setDebouncedRosterSearch] = useState('')
+  // Typing waits a moment, then goes to the server as ?search=
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedRosterSearch(rosterSearch.trim()), 300)
+    return () => clearTimeout(t)
+  }, [rosterSearch])
+  // Asking for something different (search, status chip, branch, page size) starts again from page 1.
+  useEffect(() => { setRosterPage(1); setRowCursor(0) }, [debouncedRosterSearch, statusFilter, branchId, rosterPageSize])
   const rosterRef = useRef(null)
 
   const { data: branchesData } = useQuery({
@@ -169,49 +179,23 @@ export default function AttendancePage() {
 
   // Today's roster query
   const { data: rosterData, isLoading, refetch, isFetching } = useQuery({
-    queryKey: ['attendance-today', branchId],
-    queryFn: () => attendanceService.getTodayRoster({ branch_id: branchId }),
+    queryKey: ['attendance-today', branchId, rosterPage, rosterPageSize, debouncedRosterSearch, statusFilter],
+    queryFn: () => attendanceService.getTodayRoster({
+      branch_id: branchId,
+      page: rosterPage,
+      limit: rosterPageSize,
+      ...(debouncedRosterSearch ? { search: debouncedRosterSearch } : {}),
+      ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
+    }),
+    placeholderData: keepPreviousData, // keep showing the old rows while the next page or search loads
     enabled: !!branchId && activeTab === 'today',
     refetchInterval: activeTab === 'today' ? 60_000 : undefined,
   })
-  const roster = useMemo(() => {
-    const data = rosterData?.data
-    if (!data) return data
-    const shouldExcludeSelf = ['manager', 'cashier'].includes(user?.role)
-    const isCashier = user?.role === 'cashier'
-    return {
-      ...data,
-      employees: (data.employees || []).filter((emp) => {
-        if (shouldExcludeSelf && emp.id === user?.id) return false
-        if (isCashier && emp.role === 'manager') return false
-        return true
-      }),
-    }
-  }, [rosterData?.data, user?.id, user?.role])
-
-  const searchedRosterEmployees = useMemo(() => {
-    const list = roster?.employees || []
-    const q = rosterSearch.trim().toLowerCase()
-    if (!q) return list
-    return list.filter((emp) =>
-      emp.full_name?.toLowerCase().includes(q) || emp.employee_code?.toLowerCase().includes(q)
-    )
-  }, [roster?.employees, rosterSearch])
-
-  const statusCounts = useMemo(() => {
-    const counts = { all: searchedRosterEmployees.length, not_arrived: 0, on_floor: 0, on_break: 0, checked_out: 0, on_leave: 0, late: 0 }
-    searchedRosterEmployees.forEach((e) => {
-      counts[e.current_status] = (counts[e.current_status] || 0) + 1
-      if (Number(e.late_penalty_hours) > 0 || Number(e.late_penalty_amount) > 0) counts.late += 1
-    })
-    return counts
-  }, [searchedRosterEmployees])
-
-  const filteredRosterEmployees = useMemo(() => {
-    if (statusFilter === 'all') return searchedRosterEmployees
-    if (statusFilter === 'late') return searchedRosterEmployees.filter((e) => Number(e.late_penalty_hours) > 0 || Number(e.late_penalty_amount) > 0)
-    return searchedRosterEmployees.filter((e) => e.current_status === statusFilter)
-  }, [searchedRosterEmployees, statusFilter])
+  // The server does the paging, search and status filtering (and hides the viewer / managers from a cashier).
+  const roster = rosterData?.data
+  const rosterPagination = roster?.pagination
+  const statusCounts = roster?.counts || { all: 0, not_arrived: 0, on_floor: 0, on_break: 0, checked_out: 0, on_leave: 0, late: 0 }
+  const filteredRosterEmployees = roster?.employees || [] // the current page
 
   // Monthly attendance query
   const { data: monthlyDataResponse, isLoading: monthlyLoading, refetch: refetchMonthly } = useQuery({
@@ -680,7 +664,7 @@ export default function AttendancePage() {
                 Today's Roster
                 {filteredRosterEmployees && (
                   <Badge variant="secondary" className="ml-2">
-                    {filteredRosterEmployees.length} staff
+                    {rosterPagination?.total ?? filteredRosterEmployees.length} staff
                   </Badge>
                 )}
               </CardTitle>
@@ -690,13 +674,13 @@ export default function AttendancePage() {
                 <div className="flex items-center justify-center py-12">
                   <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                 </div>
-              ) : !roster || roster.employees.length === 0 ? (
+              ) : !roster || (roster.employees.length === 0 && !debouncedRosterSearch && statusFilter === 'all') ? (
                 <p className="text-sm text-muted-foreground text-center py-12">
                   No employees assigned to this branch.
                 </p>
               ) : filteredRosterEmployees.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-12">
-                  No employees match "{rosterSearch}".
+                  No employees match{debouncedRosterSearch ? ` "${debouncedRosterSearch}"` : ' this filter'}.
                 </p>
               ) : (
                 <div
@@ -720,7 +704,7 @@ export default function AttendancePage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    <PagedBody items={filteredRosterEmployees} pageSize={50} colSpan={9}>{(emp, rowIndex) => {
+                    {filteredRosterEmployees.map((emp, rowIndex) => {
                       const meta = STATUS_META[emp.current_status] || STATUS_META.not_arrived
                       const Icon = meta.icon
                       const active = rowIndex === Math.min(rowCursor, filteredRosterEmployees.length - 1)
@@ -833,9 +817,37 @@ export default function AttendancePage() {
                           )}
                         </TableRow>
                       )
-                    }}</PagedBody>
+                    })}
                   </TableBody>
                 </Table>
+                </div>
+              )}
+              {rosterPagination && (
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 text-sm">
+                  <span className="text-muted-foreground">
+                    {rosterPagination.total === 0
+                      ? '0 staff'
+                      : `${(rosterPagination.page - 1) * rosterPagination.limit + 1}–${Math.min(rosterPagination.page * rosterPagination.limit, rosterPagination.total)} of ${rosterPagination.total}`}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      Rows
+                      <select
+                        value={rosterPageSize}
+                        onChange={(e) => setRosterPageSize(Number(e.target.value))}
+                        className="h-8 rounded-md border border-input bg-background px-1.5 text-sm text-foreground"
+                      >
+                        {[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}
+                      </select>
+                    </label>
+                    <Button type="button" variant="outline" size="sm" disabled={rosterPagination.page <= 1} onClick={() => { setRosterPage(rosterPagination.page - 1); setRowCursor(0) }} aria-label="Previous page">
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <span className="tabular-nums text-muted-foreground">Page {rosterPagination.page} of {rosterPagination.total_pages}</span>
+                    <Button type="button" variant="outline" size="sm" disabled={rosterPagination.page >= rosterPagination.total_pages} onClick={() => { setRosterPage(rosterPagination.page + 1); setRowCursor(0) }} aria-label="Next page">
+                      <ChevronRight className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
               )}
             </CardContent>
@@ -860,8 +872,8 @@ export default function AttendancePage() {
                   <div className="min-w-[200px]">
                     <Label className="text-xs mb-1 block">Find employee</Label>
                     <Input
-                      value={rosterSearch}
-                      onChange={(e) => setRosterSearch(e.target.value)}
+                      value={calendarSearch}
+                      onChange={(e) => setCalendarSearch(e.target.value)}
                       placeholder="Search name or code…  (/)"
                       className="h-10"
                     />
@@ -1009,7 +1021,7 @@ export default function AttendancePage() {
                   month={selectedMonth}
                   employees={employeesList}
                   attendance={monthlyData?.attendance || []}
-                  search={rosterSearch}
+                  search={calendarSearch}
                   onOpenDay={(date) => { setDetailDate(date); setShowDetailModal(true) }}
                 />
               )}

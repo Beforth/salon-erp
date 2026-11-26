@@ -31,10 +31,12 @@ import {
   Tag,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import ExpenseModal from '@/components/modals/ExpenseModal'
+import { useNavigate } from 'react-router-dom'
+import { useSessionState } from '@/hooks/useSessionState'
 import ExpenseCategoryModal from '@/components/modals/ExpenseCategoryModal'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
+import CategoryFilter from '@/components/expenses/CategoryFilter'
 
 const PAYMENT_MODES = [
   { value: '', label: 'All Modes' },
@@ -84,24 +86,23 @@ function ExpensesPage() {
   const canCreateCategory = isOwner || user?.role === 'manager'
   const canDeleteExpense = isOwner || user?.role === 'manager' || user?.role === 'cashier'
 
+  const navigate = useNavigate()
   const searchRef = useRef(null)
 
   // Tab state
   const [activeTab, setActiveTab] = useState('expenses')
 
   // Filter state
-  const [search, setSearch] = useState('')
-  const [page, setPage] = useState(1)
-  const [categoryFilter, setCategoryFilter] = useState('')
-  const [paymentMode, setPaymentMode] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const [branchFilter, setBranchFilter] = useState('')
-  const [showFilters, setShowFilters] = useState(false)
+  const [search, setSearch] = useSessionState('expenses.search', '')
+  const [page, setPage] = useSessionState('expenses.page', 1)
+  const [categoryExclude, setCategoryExclude] = useSessionState('expenses.categoryExclude', []) // categories that are unticked in the filter (hidden)
+  const [paymentMode, setPaymentMode] = useSessionState('expenses.paymentMode', '')
+  const [startDate, setStartDate] = useSessionState('expenses.startDate', '')
+  const [endDate, setEndDate] = useSessionState('expenses.endDate', '')
+  const [branchFilter, setBranchFilter] = useSessionState('expenses.branchFilter', '')
+  const [showFilters, setShowFilters] = useSessionState('expenses.showFilters', false)
 
   // Modal state
-  const [expenseModalOpen, setExpenseModalOpen] = useState(false)
-  const [selectedExpense, setSelectedExpense] = useState(null)
   const [categoryModalOpen, setCategoryModalOpen] = useState(false)
   const [selectedCategory, setSelectedCategory] = useState(null)
 
@@ -125,7 +126,7 @@ function ExpensesPage() {
     page,
     limit: 20,
     search: search || undefined,
-    category_id: categoryFilter || undefined,
+    exclude_categories: categoryExclude.length ? categoryExclude.join(',') : undefined,
     payment_mode: paymentMode || undefined,
     start_date: startDate || undefined,
     end_date: endDate || undefined,
@@ -190,14 +191,14 @@ function ExpensesPage() {
     },
   })
 
-  const hasActiveFilters = startDate || endDate || paymentMode || branchFilter || categoryFilter
+  const hasActiveFilters = startDate || endDate || paymentMode || branchFilter || categoryExclude.length > 0
 
   const clearFilters = () => {
     setStartDate('')
     setEndDate('')
     setPaymentMode('')
     setBranchFilter('')
-    setCategoryFilter('')
+    setCategoryExclude([])
     setSearch('')
     setPage(1)
   }
@@ -209,15 +210,9 @@ function ExpensesPage() {
     setPage(1)
   }
 
-  const handleAddExpense = () => {
-    setSelectedExpense(null)
-    setExpenseModalOpen(true)
-  }
+  const handleAddExpense = () => navigate('/expenses/new')
 
-  const handleEditExpense = (expense) => {
-    setSelectedExpense(expense)
-    setExpenseModalOpen(true)
-  }
+  const handleEditExpense = (expense) => navigate(`/expenses/${expense.id}/edit`)
 
   const handleAddCategory = () => {
     setSelectedCategory(null)
@@ -361,16 +356,11 @@ function ExpensesPage() {
                     </div>
                     <div>
                       <Label className="text-xs text-gray-500 mb-1 block">Category</Label>
-                      <SelectField
-                        className="h-9 px-3 border rounded-md text-sm min-w-[150px]"
-                        value={categoryFilter}
-                        onChange={(e) => { setCategoryFilter(e.target.value); setPage(1) }}
-                      >
-                        <option value="">All Categories</option>
-                        {allCategories.filter((c) => c.is_active).map((c) => (
-                          <option key={c.id} value={c.id}>{c.name}</option>
-                        ))}
-                      </SelectField>
+                      <CategoryFilter
+                        categories={allCategories}
+                        excluded={categoryExclude}
+                        onChange={(next) => { setCategoryExclude(next); setPage(1) }}
+                      />
                     </div>
                     <div>
                       <Label className="text-xs text-gray-500 mb-1 block">Payment Mode</Label>
@@ -678,11 +668,6 @@ function ExpensesPage() {
       )}
 
       {/* Modals */}
-      <ExpenseModal
-        open={expenseModalOpen}
-        onOpenChange={setExpenseModalOpen}
-        expense={selectedExpense}
-      />
       <ExpenseCategoryModal
         open={categoryModalOpen}
         onOpenChange={setCategoryModalOpen}

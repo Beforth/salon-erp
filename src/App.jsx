@@ -36,6 +36,7 @@ import StaffPerformancePage from './pages/StaffPerformancePage'
 import SettingsPage from './pages/SettingsPage'
 import CashReconciliationPage from './pages/CashReconciliationPage'
 import ExpensesPage from './pages/ExpensesPage'
+import ExpenseFormPage from './pages/ExpenseFormPage'
 import ChairManagementPage from './pages/ChairManagementPage'
 import SavingsPotsPage from './pages/SavingsPotsPage'
 import CounterWithdrawalsPage from './pages/CounterWithdrawalsPage'
@@ -168,6 +169,8 @@ function App() {
         <Route path="settings" element={<SettingsPage />} />
         <Route path="cash-reconciliation" element={<CashReconciliationPage />} />
         <Route path="expenses" element={<ExpensesPage />} />
+        <Route path="expenses/new" element={<ExpenseFormPage />} />
+        <Route path="expenses/:id/edit" element={<ExpenseFormPage />} />
         <Route path="savings-pots" element={<SavingsPotsPage />} />
         <Route path="counter-withdrawals" element={<CounterWithdrawalsPage />} />
         <Route path="upi-accounts" element={<UpiAccountsPage />} />
