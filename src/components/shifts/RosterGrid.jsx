@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { ChevronLeft, ChevronRight, Copy, Download, Info, Loader2, Pencil, Plus } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Info, Loader2, Pencil, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { shiftService } from '@/services/shift.service'
 import { userService } from '@/services/user.service'
@@ -12,24 +12,47 @@ import { Kbd } from '@/components/ui/kbd'
 import ShiftQuickDialog from '@/components/shifts/ShiftQuickDialog'
 import EmployeeOverviewDialog from '@/components/shifts/EmployeeOverviewDialog'
 import { cn } from '@/lib/utils'
+import { useUrlState } from '@/hooks/useUrlState'
 import {
-  addDays, buildRange, clamp, fromDateStr, inRect, monthsOf, pasteCells, readMatrix, rect, toDateStr, weekStart,
+  addDays, buildRange, clamp, fromDateStr, inRect, monthsOf, pasteCells, patternCells, patternCellsDown, readMatrix, rect, toDateStr, weekStart,
 } from '@/lib/roster'
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const employeeId = (u) => u.user_id || u.id
 
-const HINTS = [
+// Shortcuts: the essentials show in one line; "All shortcuts" opens the full list, grouped.
+const ESSENTIAL_KEYS = [
   [['←', '↑', '↓', '→'], 'move'],
-  [['Shift', '+arrows'], 'select range'],
-  [['1', '–', '9'], 'set shift'],
+  [['Shift', '+arrows'], 'select'],
+  [['1', '–', '9'], 'pick shift'],
   [['Del'], 'clear'],
-  [['f'], 'fill right'],
-  [['d'], 'fill down'],
-  [['Ctrl', 'C'], 'copy'],
-  [['Ctrl', 'V'], 'paste'],
-  [['PgUp', 'PgDn'], 'prev / next'],
-  [['t'], 'today'],
+  [['Esc'], 'shift off'],
+]
+const KEY_GROUPS = [
+  ['Move', [
+    [['←', '↑', '↓', '→'], 'one cell'],
+    [['Alt', '+arrows'], 'one cell'],
+    [['Ctrl', '+arrows'], 'jump to the end'],
+    [['PgUp', 'PgDn'], 'previous / next period'],
+    [['t'], 'today'],
+  ]],
+  ['Select', [
+    [['Shift', '+arrows'], 'select a range'],
+    [['Ctrl', 'A'], 'select all'],
+    [['Alt', '+click'], 'select only (while a shift is on)'],
+  ]],
+  ['Assign', [
+    [['1', '–', '9'], 'pick a shift, then Normal / Alternate / Custom'],
+    [['Enter'], 'confirm in that box'],
+    [['Esc'], 'turn the shift off'],
+    [['f'], 'fill right'],
+    [['d'], 'fill down'],
+  ]],
+  ['Edit', [
+    [['Del'], 'clear'],
+    [['Ctrl', 'C'], 'copy'],
+    [['Ctrl', 'V'], 'paste'],
+  ]],
 ]
 
 
@@ -68,8 +91,10 @@ export default function RosterGrid({ branchId }) {
   const gridRef = useRef(null)
   const clipboard = useRef(null)
   const today = toDateStr(new Date())
-  const [view, setView] = useState('week')
-  const [anchor, setAnchor] = useState(weekStart(today))
+  const [viewParam, setView] = useUrlState('view', 'week')
+  const view = viewParam === 'month' ? 'month' : 'week'
+  const [anchorParam, setAnchor] = useUrlState('date', weekStart(today))
+  const anchor = /^\d{4}-\d{2}-\d{2}$/.test(anchorParam) ? anchorParam : weekStart(today)
   const [cursor, setCursor] = useState({ r: 0, c: 0 })
   const [sel, setSel] = useState({ r: 0, c: 0 }) // other corner of the selection
   const [saving, setSaving] = useState(false)
@@ -77,9 +102,12 @@ export default function RosterGrid({ branchId }) {
   const [onlyScheduled, setOnlyScheduled] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
   const [bulk, setBulk] = useState({ ids: [], shiftId: '', from: '', to: '', skipSun: false, q: '' })
-  const [brush, setBrush] = useState(null) // shift id | 'clear' | null — click or drag cells to paint it
+  const [brush, setBrush] = useState(null) // { shiftId, on, off } | 'clear' | null — click or drag cells to paint it
+  const [modeDlg, setModeDlg] = useState({ open: false, shiftId: null, target: 'selection', mode: 'normal', n: '', on: '', off: '' })
+  const [confirm, setConfirm] = useState(null) // { cells, changed } waiting for the user's OK
   const dragging = useRef(false)
   const [quickShift, setQuickShift] = useState({ open: false, id: null }) // create / edit a shift in place
+  const [showKeys, setShowKeys] = useState(false) // full shortcut list under the grid
   const [overview, setOverview] = useState(null) // { id, name } of the employee whose month is open
 
   const dates = useMemo(() => buildRange(anchor, view), [anchor, view])
@@ -87,7 +115,8 @@ export default function RosterGrid({ branchId }) {
 
   const { data: shiftsData } = useQuery({ queryKey: ['shifts'], queryFn: () => shiftService.getShifts() })
   const shifts = useMemo(
-    () => (shiftsData?.data || []).filter((s) => s.is_active).sort((a, b) => a.start_time.localeCompare(b.start_time)).slice(0, 9),
+    // Every active shift is listed; only the first nine also get a number key.
+    () => (shiftsData?.data || []).filter((s) => s.is_active).sort((a, b) => a.start_time.localeCompare(b.start_time)),
     [shiftsData]
   )
   const shiftById = useMemo(() => new Map((shiftsData?.data || []).map((s) => [s.id, s])), [shiftsData])
@@ -129,6 +158,21 @@ export default function RosterGrid({ branchId }) {
     setCursor(next)
     if (!extend) setSel(next)
   }
+
+  // Ctrl/Cmd + arrow: jump straight to the first / last row or day.
+  const jump = (dr, dc, extend) => {
+    const next = {
+      r: dr < 0 ? 0 : dr > 0 ? Math.max(rows - 1, 0) : cursor.r,
+      c: dc < 0 ? 0 : dc > 0 ? cols - 1 : cursor.c,
+    }
+    setCursor(next)
+    if (!extend) setSel(next)
+  }
+
+  // Keep the active cell in view, so keyboard moves scroll the grid too.
+  useEffect(() => {
+    gridRef.current?.querySelector(`[data-cell="${cursor.r}-${cursor.c}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [cursor.r, cursor.c, rows, cols])
 
   const shiftPeriod = useCallback((dir) => {
     if (view === 'month') {
@@ -179,18 +223,14 @@ export default function RosterGrid({ branchId }) {
     }
     return out
   })()
+  // No employee ticked = everyone in the list.
+  const bulkIds = bulk.ids.length ? bulk.ids : allEmployees.map(employeeId)
+  const bulkCells = bulkIds.flatMap((id) => bulkDates.map((date) => ({ employeeId: id, date, shiftId: bulk.shiftId })))
+  const bulkReady = bulkIds.length > 0 && bulkDates.length > 0 && !!bulk.shiftId
   const submitBulk = async () => {
-    const cells = bulk.ids.flatMap((id) => bulkDates.map((date) => ({ employeeId: id, date, shiftId: bulk.shiftId })))
-    await apply(cells)
+    await apply(bulkCells)
     setBulkOpen(false)
   }
-
-  const bulkMessage = bulk.shiftId && bulk.ids.length && bulkDates.length
-    ? buildMessage(
-        bulk.ids.map((id) => ({ name: allEmployees.find((e) => employeeId(e) === id)?.full_name, shift: shiftById.get(bulk.shiftId), dates: bulkDates })),
-        `Shift schedule · ${fmtRange(bulkDates[0], bulkDates[bulkDates.length - 1])}`
-      )
-    : ''
   const viewMessage = () => buildMessage(
     employees.flatMap((e) => {
       const byShift = new Map()
@@ -208,16 +248,78 @@ export default function RosterGrid({ branchId }) {
     return cells
   }
 
+  // Write a shift pattern; if it would remove or replace shifts that are already there, ask first.
+  const applyPattern = (cells, needsConfirm) => {
+    const changed = cells.filter((c) => {
+      const cur = lookup(c.employeeId, c.date)?.shift_id ?? null
+      return cur !== null && cur !== c.shiftId
+    }).length
+    if (needsConfirm && changed > 0) setConfirm({ cells, changed })
+    else apply(cells)
+  }
+  const paint = (b) => {
+    if (b === 'clear') { apply(selectedCells(null)); return }
+    const ids = rowIds.slice(selection.r0, selection.r1 + 1)
+    const ds = dates.slice(selection.c0, selection.c1 + 1)
+    // A selection that is one column wide runs the pattern down the employees; otherwise along the days of each row.
+    const down = selection.c0 === selection.c1 && ids.length > 1
+    applyPattern(down ? patternCellsDown(ids, ds[0], b.shiftId, b.on, b.off) : patternCells(ids, ds, b.shiftId, b.on, b.off), b.off > 0)
+  }
+
+  const openModeDialog = (shiftId, target) => setModeDlg({ open: true, shiftId, target, mode: 'normal', n: '', on: '', off: '' })
+  const submitMode = () => {
+    const toInt = (v) => Math.max(1, parseInt(v, 10) || 1)
+    const { shiftId, target, mode } = modeDlg
+    const b = mode === 'alternate'
+      ? { shiftId, on: toInt(modeDlg.n), off: toInt(modeDlg.n) }
+      : mode === 'custom'
+        ? { shiftId, on: toInt(modeDlg.on), off: toInt(modeDlg.off) }
+        : { shiftId, on: 1, off: 0 }
+    setModeDlg((d) => ({ ...d, open: false }))
+    if (target === 'brush') setBrush(b); else paint(b)
+    gridRef.current?.focus({ preventScroll: true })
+  }
+
+  const noPaint = useRef(false) // Alt+click selects a cell even while a shift is switched on
+
+  // While drag-selecting, scroll the grid when the pointer nears an edge, and keep the selection under the pointer.
+  useEffect(() => {
+    let raf = 0
+    let pt = null
+    const step = () => {
+      raf = 0
+      const sc = gridRef.current?.parentElement
+      if (!dragging.current || !sc || !pt) return
+      const r = sc.getBoundingClientRect()
+      const left = r.left + 170, top = r.top + 56, right = r.right - 12, bottom = r.bottom - 12 // clear of the sticky name column and header
+      const dx = pt.x < left + 24 ? -16 : pt.x > right - 24 ? 16 : 0
+      const dy = pt.y < top + 16 ? -12 : pt.y > bottom - 16 ? 12 : 0
+      if (dx || dy) sc.scrollBy(dx, dy)
+      const cell = document.elementFromPoint(Math.min(Math.max(pt.x, left), right), Math.min(Math.max(pt.y, top), bottom))?.closest('[data-cell]')
+      if (cell) {
+        const [rr, cc] = cell.dataset.cell.split('-').map(Number)
+        setSel((s) => (s.r === rr && s.c === cc ? s : { r: rr, c: cc }))
+      }
+      if (dx || dy) raf = requestAnimationFrame(step)
+    }
+    const move = (e) => {
+      if (!dragging.current || e.buttons !== 1) return
+      pt = { x: e.clientX, y: e.clientY }
+      if (!raf) raf = requestAnimationFrame(step)
+    }
+    window.addEventListener('mousemove', move)
+    return () => { window.removeEventListener('mousemove', move); cancelAnimationFrame(raf) }
+  }, [])
+
   const brushRef = useRef(null)
   brushRef.current = brush
-  const applyRef = useRef(null)
-  const selRef = useRef(null)
+  const paintRef = useRef(null)
   useEffect(() => {
     const up = () => {
       if (!dragging.current) return
       dragging.current = false
       const b = brushRef.current
-      if (b) applyRef.current?.(selRef.current(b === 'clear' ? null : b))
+      if (b && !noPaint.current) paintRef.current?.(b)
     }
     window.addEventListener('mouseup', up)
     return () => window.removeEventListener('mouseup', up)
@@ -234,7 +336,18 @@ export default function RosterGrid({ branchId }) {
       toast.message('Copied')
     } else if (mod && k.toLowerCase() === 'v') {
       if (clipboard.current) apply(pasteCells(clipboard.current, { r: selection.r0, c: selection.c0 }, rowIds, dates))
-    } else if (mod || e.altKey) {
+    } else if (mod && k.toLowerCase() === 'a') {
+      setCursor({ r: 0, c: 0 }); setSel({ r: Math.max(rows - 1, 0), c: cols - 1 })
+    } else if (mod && k === 'ArrowLeft') jump(0, -1, e.shiftKey)
+    else if (mod && k === 'ArrowRight') jump(0, 1, e.shiftKey)
+    else if (mod && k === 'ArrowUp') jump(-1, 0, e.shiftKey)
+    else if (mod && k === 'ArrowDown') jump(1, 0, e.shiftKey)
+    // Alt+arrow moves one cell too (the browser would otherwise treat Alt+Left/Right as Back/Forward).
+    else if (e.altKey && !mod && k === 'ArrowLeft') move(0, -1, e.shiftKey)
+    else if (e.altKey && !mod && k === 'ArrowRight') move(0, 1, e.shiftKey)
+    else if (e.altKey && !mod && k === 'ArrowUp') move(-1, 0, e.shiftKey)
+    else if (e.altKey && !mod && k === 'ArrowDown') move(1, 0, e.shiftKey)
+    else if (mod || e.altKey) {
       handled = false
     } else if (k === 'ArrowLeft' || k === 'h') move(0, -1, e.shiftKey)
     else if (k === 'ArrowRight' || k === 'l') move(0, 1, e.shiftKey)
@@ -247,10 +360,10 @@ export default function RosterGrid({ branchId }) {
     else if (k === 't') {
       const idx = dates.indexOf(today)
       if (idx >= 0) { const n = { r: cursor.r, c: idx }; setCursor(n); setSel(n) } else { setAnchor(view === 'month' ? `${today.slice(0, 7)}-01` : weekStart(today)) }
-    } else if (k === 'Escape') setSel(cursor)
+    } else if (k === 'Escape') { setSel(cursor); setBrush(null) }
     else if (/^[1-9]$/.test(k)) {
       const shift = shifts[Number(k) - 1]
-      if (shift) apply(selectedCells(shift.id)); else toast.error(`No shift #${k}`)
+      if (shift) openModeDialog(shift.id, 'selection'); else toast.error(`No shift #${k}`)
     } else if (k === 'Delete' || k === 'Backspace' || k === '0') apply(selectedCells(null))
     else if (k === 'f') {
       const v = lookup(rowIds[cursor.r], dates[cursor.c])?.shift_id ?? null
@@ -263,8 +376,7 @@ export default function RosterGrid({ branchId }) {
     if (handled) e.preventDefault()
   }
 
-  applyRef.current = apply
-  selRef.current = selectedCells
+  paintRef.current = paint
 
   const coverage = useMemo(
     () => dates.map((d) => rowIds.filter((id) => lookup(id, d)).length),
@@ -284,8 +396,23 @@ export default function RosterGrid({ branchId }) {
     const list = employees.filter((e) => dates.some((d) => lookup(employeeId(e), d)))
     const nRows = list.length
     const cw = week ? 130 : 66, rh = week ? 46 : 36, nameW = 190, top = 118, scale = 2
-    const W = nameW + cw * cols + 24, H = top + rh * nRows + 24
+    const W = nameW + cw * cols + 24
     const cv = document.createElement('canvas')
+    // Legend: only the shifts that appear in this image, wrapped to the image width.
+    const used = shifts.filter((s) => list.some((e) => dates.some((d) => lookup(employeeId(e), d)?.shift_id === s.id)))
+    const measure = cv.getContext('2d')
+    measure.font = '500 13px Inter, system-ui, sans-serif'
+    let x = 12, line = 0
+    const legend = used.map((s) => {
+      const label = `${s.name} ${s.start_time}–${s.end_time}`
+      const width = 18 + measure.measureText(label).width + 20
+      if (x > 12 && x + width > W) { x = 12; line += 1 }
+      const item = { s, label, x, y: 56 + line * 22 }
+      x += width
+      return item
+    })
+    const extra = line * 22
+    const H = top + extra + rh * nRows + 24
     cv.width = W * scale; cv.height = H * scale
     const g = cv.getContext('2d')
     g.scale(scale, scale)
@@ -293,16 +420,13 @@ export default function RosterGrid({ branchId }) {
     g.fillStyle = '#fff'; g.fillRect(0, 0, W, H)
     g.fillStyle = '#111827'; font(700, 20); g.textBaseline = 'middle'
     g.fillText(`Shift schedule · ${title}`, 12, 24)
-    let lx = 12
     font(500, 13)
-    shifts.forEach((s) => {
-      const label = `${s.name} ${s.start_time}–${s.end_time}`
-      g.fillStyle = s.color_code; g.beginPath(); g.arc(lx + 6, 56, 6, 0, 7); g.fill()
-      g.fillStyle = '#374151'; g.fillText(label, lx + 18, 56)
-      lx += 18 + g.measureText(label).width + 20
+    legend.forEach(({ s, label, x: lx, y: ly }) => {
+      g.fillStyle = s.color_code; g.beginPath(); g.arc(lx + 6, ly, 6, 0, 7); g.fill()
+      g.fillStyle = '#374151'; g.fillText(label, lx + 18, ly)
     })
-    const y0 = 80
-    g.fillStyle = '#f3f4f6'; g.fillRect(0, y0, W, top - y0 + 0)
+    const y0 = 80 + extra
+    g.fillStyle = '#f3f4f6'; g.fillRect(0, y0, W, top - 80)
     g.fillStyle = '#6b7280'; font(600, 11); g.fillText('EMPLOYEE', 12, y0 + 19)
     dates.forEach((d, c) => {
       const dt = fromDateStr(d), x = nameW + c * cw
@@ -313,7 +437,7 @@ export default function RosterGrid({ branchId }) {
     })
     g.strokeStyle = '#e5e7eb'
     list.forEach((emp, r) => {
-      const id = employeeId(emp), y = top + r * rh
+      const id = employeeId(emp), y = top + extra + r * rh
       g.fillStyle = '#111827'; font(500, 13); g.fillText(emp.full_name.slice(0, 22), 12, y + rh / 2)
       g.beginPath(); g.moveTo(0, y + rh); g.lineTo(W, y + rh); g.stroke()
       dates.forEach((d, c) => {
@@ -396,11 +520,11 @@ export default function RosterGrid({ branchId }) {
           <span key={s.id} className="inline-flex items-center">
           <button
             type="button"
-            onClick={() => { setBrush(brush === s.id ? null : s.id); gridRef.current?.focus({ preventScroll: true }) }}
+            onClick={() => { if (brush?.shiftId === s.id) setBrush(null); else openModeDialog(s.id, 'brush') }}
             className={cn('inline-flex items-center gap-2 rounded-md border bg-card px-2.5 py-1 text-[13px] outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring/50',
-              brush === s.id && 'ring-2 ring-primary')}
+              brush?.shiftId === s.id && 'ring-2 ring-primary')}
           >
-            <Kbd>{i + 1}</Kbd>
+            {i < 9 && <Kbd>{i + 1}</Kbd>}
             <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: s.color_code }} />
             <span className="font-medium">{s.name}</span>
             <span className="text-xs text-muted-foreground">{s.start_time}–{s.end_time}</span>
@@ -431,7 +555,12 @@ export default function RosterGrid({ branchId }) {
         >
           <Kbd>Del</Kbd> Clear
         </button>
-        {brush && <button type="button" onClick={() => setBrush(null)} className="text-xs text-primary underline">Stop painting</button>}
+        {brush && (
+          <span className="inline-flex items-center gap-2 rounded-md bg-primary/10 px-2 py-1 text-xs">
+            <b>{brush === 'clear' ? 'Clearing' : `Assigning ${shiftById.get(brush.shiftId)?.name || ''}`}</b> — click or drag cells to apply · <Kbd>Alt</Kbd>+click only selects · <Kbd>Esc</Kbd> stops
+            <button type="button" onClick={() => setBrush(null)} className="text-primary underline">Stop assigning</button>
+          </span>
+        )}
       </div>
 
       {emptyCount > 0 && (
@@ -500,17 +629,19 @@ export default function RosterGrid({ branchId }) {
                       <div
                         key={d}
                         role="gridcell"
+                        data-cell={`${r}-${c}`}
                         aria-selected={selected}
                         onMouseDown={(e) => {
                           const n = { r, c }
                           if (e.shiftKey) setSel(n)
                           else { setCursor(n); setSel(n) }
                           dragging.current = true
+                          noPaint.current = e.altKey
                           gridRef.current?.focus({ preventScroll: true })
                         }}
                         onMouseEnter={(e) => { if (dragging.current && e.buttons === 1) setSel({ r, c }) }}
                         className={cn(
-                          'grid h-8 min-w-[84px] flex-1 cursor-pointer select-none place-items-center border-l px-1 text-center',
+                          'grid h-8 min-w-[84px] flex-1 scroll-ml-40 scroll-mt-14 cursor-pointer select-none place-items-center border-l px-1 text-center',
                           selected && 'bg-primary/10',
                           isCursor && 'outline outline-2 -outline-offset-2 outline-primary'
                         )}
@@ -541,13 +672,41 @@ export default function RosterGrid({ branchId }) {
         )}
       </div>
 
-      {/* Key hints */}
-      <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-        {HINTS.map(([keys, label]) => (
-          <span key={label} className="inline-flex items-center gap-1">
-            {keys.map((k) => <Kbd key={k}>{k}</Kbd>)} {label}
-          </span>
-        ))}
+      {/* Key hints: one quiet line, expandable */}
+      <div className="rounded-md border bg-secondary/30 px-3 py-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {ESSENTIAL_KEYS.map(([keys, label]) => (
+            <span key={label} className="inline-flex items-center gap-1">
+              {keys.map((k) => <Kbd key={k}>{k}</Kbd>)} {label}
+            </span>
+          ))}
+          <button
+            type="button"
+            onClick={() => setShowKeys((v) => !v)}
+            aria-expanded={showKeys}
+            className="ml-auto inline-flex items-center gap-1 rounded text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            {showKeys ? 'Hide shortcuts' : 'All shortcuts'}
+            <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', showKeys && 'rotate-180')} />
+          </button>
+        </div>
+        {showKeys && (
+          <div className="mt-3 grid gap-x-6 gap-y-3 border-t pt-3 sm:grid-cols-2 lg:grid-cols-4">
+            {KEY_GROUPS.map(([group, items]) => (
+              <div key={group}>
+                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-foreground/70">{group}</div>
+                <ul className="space-y-1.5">
+                  {items.map(([keys, label]) => (
+                    <li key={label + keys.join('')} className="flex items-start gap-2">
+                      <span className="flex shrink-0 items-center gap-0.5">{keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</span>
+                      <span>{label}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <ShiftQuickDialog open={quickShift.open} shiftId={quickShift.id} onOpenChange={(o) => setQuickShift((q) => ({ ...q, open: o }))} />
@@ -558,6 +717,90 @@ export default function RosterGrid({ branchId }) {
         name={overview?.name}
         month={(dates[0] || today).slice(0, 7)}
       />
+
+      {/* How should the picked shift be assigned? */}
+      <Dialog open={modeDlg.open} onOpenChange={(o) => setModeDlg((d) => ({ ...d, open: o }))}>
+        <DialogContent
+          className="sm:max-w-[460px]"
+          onKeyDown={(e) => { if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); submitMode() } }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              How should {shiftById.get(modeDlg.shiftId)?.name || 'this shift'} be assigned?
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            {[
+              ['normal', 'Normal shift', 'Assign this shift on every selected day.'],
+              ['alternate', 'Alternate days', 'Shift for N days, then N days off, and repeat.'],
+              ['custom', 'Custom pattern', 'Choose how many days on and how many days off.'],
+            ].map(([value, label, help]) => (
+              <label
+                key={value}
+                className={cn('flex cursor-pointer items-start gap-3 rounded-md border p-3 hover:bg-secondary/60', modeDlg.mode === value && 'border-primary bg-primary/5')}
+              >
+                <input
+                  type="radio" name="assign-mode" className="mt-1" autoFocus={value === 'normal'}
+                  checked={modeDlg.mode === value} onChange={() => setModeDlg((d) => ({ ...d, mode: value }))}
+                />
+                <span className="flex-1">
+                  <span className="block text-sm font-medium">{label}</span>
+                  <span className="block text-xs text-muted-foreground">{help}</span>
+                  {value === 'alternate' && modeDlg.mode === 'alternate' && (
+                    <span className="mt-2 flex items-center gap-2 text-sm">
+                      Alternate every
+                      <input
+                        type="number" min={1} max={31} value={modeDlg.n} placeholder="1" autoFocus
+                        onChange={(e) => setModeDlg((d) => ({ ...d, n: e.target.value }))}
+                        className="h-8 w-16 rounded-md border border-input bg-background px-2 text-sm placeholder:text-muted-foreground/50"
+                      />
+                      day(s)
+                    </span>
+                  )}
+                  {value === 'custom' && modeDlg.mode === 'custom' && (
+                    <span className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                      <input
+                        type="number" min={1} max={31} value={modeDlg.on} placeholder="1" autoFocus aria-label="Days on"
+                        onChange={(e) => setModeDlg((d) => ({ ...d, on: e.target.value }))}
+                        className="h-8 w-16 rounded-md border border-input bg-background px-2 text-sm placeholder:text-muted-foreground/50"
+                      />
+                      day(s) on,
+                      <input
+                        type="number" min={1} max={31} value={modeDlg.off} placeholder="1" aria-label="Days off"
+                        onChange={(e) => setModeDlg((d) => ({ ...d, off: e.target.value }))}
+                        className="h-8 w-16 rounded-md border border-input bg-background px-2 text-sm placeholder:text-muted-foreground/50"
+                      />
+                      day(s) off
+                    </span>
+                  )}
+                </span>
+              </label>
+            ))}
+            {modeDlg.mode !== 'normal' && (
+              <p className="text-xs text-muted-foreground">Off days are left as they are, so another shift can fill them. You'll be asked before an existing shift is replaced.</p>
+            )}
+            <p className="text-xs text-muted-foreground"><Kbd>Enter</Kbd> to apply · <Kbd>Esc</Kbd> to cancel</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setModeDlg((d) => ({ ...d, open: false }))}>Cancel</Button>
+            <Button onClick={submitMode}>{modeDlg.target === 'brush' ? 'Assign' : 'Apply to selected cells'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Existing shifts would be removed or replaced — confirm first */}
+      <Dialog open={!!confirm} onOpenChange={(o) => { if (!o) setConfirm(null) }}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader><DialogTitle>Replace existing shifts?</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {confirm?.changed} shift{confirm?.changed > 1 ? 's' : ''} already assigned in the selected cells will be removed or replaced by this pattern.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirm(null)}>Cancel</Button>
+            <Button autoFocus onClick={() => { const c = confirm; setConfirm(null); apply(c.cells) }}>Continue</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
         <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
@@ -574,7 +817,7 @@ export default function RosterGrid({ branchId }) {
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={bulk.skipSun} onChange={(e) => setBulk({ ...bulk, skipSun: e.target.checked })} /> Skip Sundays</label>
             <div>
               <div className="mb-1 flex items-center justify-between text-sm">
-                <span>Employees ({bulk.ids.length} selected)</span>
+                <span>Employees ({bulk.ids.length ? `${bulk.ids.length} selected` : 'none selected = everyone'})</span>
                 <span className="space-x-3 text-xs text-primary">
                   <button type="button" onClick={() => setBulk({ ...bulk, ids: allEmployees.map(employeeId) })}>All</button>
                   <button type="button" onClick={() => setBulk({ ...bulk, ids: [] })}>None</button>
@@ -593,17 +836,11 @@ export default function RosterGrid({ branchId }) {
                 })}
               </div>
             </div>
-            {bulkMessage && (
-              <div className="rounded-md border bg-secondary/50 p-2">
-                <pre className="whitespace-pre-wrap text-xs">{bulkMessage}</pre>
-                <button type="button" className="mt-1 text-xs text-primary underline" onClick={() => copyText(bulkMessage)}>Copy message</button>
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground">{bulk.ids.length} employee(s) × {bulkDates.length} day(s) = {bulk.ids.length * bulkDates.length} assignments. Existing shifts on those days are replaced.</p>
+            <p className="text-xs text-muted-foreground">{bulkIds.length} employee(s) × {bulkDates.length} day(s) = {bulkIds.length * bulkDates.length} assignments. Existing shifts on those days are replaced.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setBulkOpen(false)}>Cancel</Button>
-            <Button onClick={submitBulk} disabled={saving || !bulk.shiftId || !bulk.ids.length || !bulkDates.length}>Assign</Button>
+            <Button onClick={submitBulk} disabled={saving || !bulkReady}>Assign</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

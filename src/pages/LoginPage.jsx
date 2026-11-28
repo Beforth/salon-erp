@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Scissors, Loader2, Eye, EyeOff } from 'lucide-react'
 
 const loginSchema = z.object({
-  username: z.string().min(1, 'Username is required'),
+  username: z.string().min(1, 'Username, employee ID or biometric ID is required'),
   password: z.string().min(1, 'Password is required'),
 })
 
@@ -97,11 +97,11 @@ function LoginPage() {
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="username">Username</Label>
+              <Label htmlFor="username">Username, employee ID or biometric ID</Label>
               <Input
                 id="username"
                 type="text"
-                placeholder="Enter your username"
+                placeholder="Enter username, employee ID or biometric ID"
                 {...register('username')}
                 className={errors.username ? 'border-red-500' : ''}
               />

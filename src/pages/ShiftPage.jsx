@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useUrlState } from '@/hooks/useUrlState'
 import { useSelector } from 'react-redux'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { shiftService } from '@/services/shift.service'
@@ -35,13 +36,14 @@ const toYearMonth = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 function ShiftPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const [activeTab, setActiveTab] = useState('shifts')
+  const [tabParam, setActiveTab] = useUrlState('tab', 'shifts')
+  const activeTab = tabParam === 'schedule' ? 'schedule' : 'shifts'
 
   const { user } = useSelector((state) => state.auth)
   const isOwnerDev = ['owner', 'developer'].includes(user?.role)
   const canManage = ['owner', 'developer', 'manager'].includes(user?.role)
   const userBranchId = user?.branchId || user?.branch_id || user?.branch?.branch_id || user?.branch?.id || ''
-  const [selectedBranchId, setSelectedBranchId] = useState(userBranchId)
+  const [selectedBranchId, setSelectedBranchId] = useUrlState('branch', userBranchId)
 
   const { data: branchesData } = useQuery({
     queryKey: ['branches'],
