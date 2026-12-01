@@ -41,7 +41,7 @@ export function rowsToRules(rows) {
  * Early-arrival / late-departure rules. Each rule: when (minutes from the shift, or a fixed clock time),
  * how much (₹ per day) and for whom (everyone / male / female).
  */
-export default function PunctualityRulesEditor({ rows, onChange, shiftBased = true }) {
+export default function PunctualityRulesEditor({ rows, onChange }) {
   const set = (i, patch) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   return (
     <div className="space-y-2">
@@ -90,7 +90,7 @@ export default function PunctualityRulesEditor({ rows, onChange, shiftBased = tr
         <Plus className="h-4 w-4 mr-1" /> Add rule
       </Button>
       <p className="text-xs text-muted-foreground">
-        {shiftBased ? 'Minutes are counted from this shift’s start/end; a clock time ignores the shift. ' : ''}
+        Minutes are counted from this shift’s start/end; a clock time ignores the shift. 
         The best-paying matching rule counts each day — one for arrival and one for leaving.
       </p>
     </div>

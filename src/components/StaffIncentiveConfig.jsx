@@ -9,7 +9,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { branchService } from '@/services/branch.service'
-import PunctualityRulesEditor, { rulesToRows, rowsToRules } from '@/components/PunctualityRulesEditor'
 import { incentiveConfigService } from '@/services/incentiveConfig.service'
 import { confirmAction } from '@/lib/dialogs'
 
@@ -48,8 +47,6 @@ export default function StaffIncentiveConfig() {
     if (configResp?.data?.data) {
       const c = configResp.data.data
       setDraft({
-        punctualityTiers: [...(c.punctuality_tiers || [])],
-        punctualityRows: rulesToRows(c.punctuality_rules),
         p1RevenueMultiplier: c.p1_revenue_multiplier,
         p1PayoutRate: c.p1_payout_rate,
         p2Tiers: [...(c.p2_tiers || [])],
@@ -60,7 +57,6 @@ export default function StaffIncentiveConfig() {
         targetSalaryMultiplier: c.target_salary_multiplier ?? 0.95,
         targetFactor: c.target_factor ?? 5,
         dailyThresholdDivisor: c.daily_threshold_divisor ?? 30,
-        femaleIncentives: { ...(c.female_incentives || {}) },
         enabled: c.enabled,
       })
     }
@@ -87,27 +83,6 @@ export default function StaffIncentiveConfig() {
   })
 
   const updateDraft = (patch) => setDraft((d) => ({ ...d, ...patch }))
-
-  const updatePunctualityTier = (idx, key, value) => {
-    setDraft((d) => {
-      const tiers = d.punctualityTiers.map((t, i) => (i === idx ? { ...t, [key]: value } : t))
-      return { ...d, punctualityTiers: tiers }
-    })
-  }
-
-  const addPunctualityTier = () => {
-    setDraft((d) => ({
-      ...d,
-      punctualityTiers: [...d.punctualityTiers, { arrivalTime: '07:15', amount: 0 }],
-    }))
-  }
-
-  const removePunctualityTier = (idx) => {
-    setDraft((d) => ({
-      ...d,
-      punctualityTiers: d.punctualityTiers.filter((_, i) => i !== idx),
-    }))
-  }
 
   const updateStarTier = (listKey, idx, key, value) => {
     setDraft((d) => {
@@ -154,7 +129,7 @@ export default function StaffIncentiveConfig() {
               <CardTitle>Staff Incentive Configuration</CardTitle>
               <CardDescription>
                 Incentive Distribution Policy — target = salary × 0.95 × 5, star tiers,
-                daily earnings bonus, punctuality, and female employee add-ons.
+                and daily earnings bonus. Punctuality rewards are set on each shift.
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -336,19 +311,6 @@ export default function StaffIncentiveConfig() {
             </div>
           </section>
 
-          <section>
-            <h3 className="font-semibold mb-1">Punctuality rewards (all shifts)</h3>
-            <p className="text-xs text-gray-500 mb-2">
-              Early arrival and late leaving, for everyone or only male / female staff. Set it as minutes before shift start / after shift end,
-              or as a fixed clock time (e.g. 9:00 AM). A shift can have its own rules (Shifts → edit shift) which replace these for that shift.
-            </p>
-            <PunctualityRulesEditor
-              rows={draft.punctualityRows}
-              onChange={(punctualityRows) => updateDraft({ punctualityRows })}
-              shiftBased={false}
-            />
-          </section>
-
           <div className="flex items-center justify-end gap-2 pt-4 border-t">
             <Button
               variant="outline"
@@ -362,17 +324,11 @@ export default function StaffIncentiveConfig() {
               <RotateCcw className="h-4 w-4 mr-1" /> Reset to defaults
             </Button>
             <Button
-              onClick={() => {
-                const punct = rowsToRules(draft.punctualityRows)
-                if (!punct.ok) { toast.error(punct.error); return }
-                const { punctualityRows, ...rest } = draft
-                saveMutation.mutate({
-                ...rest,
-                punctualityRules: punct.value,
+              onClick={() => saveMutation.mutate({
+                ...draft,
                 p1RevenueMultiplier: (draft.targetSalaryMultiplier || 0.95) * (draft.targetFactor || 5),
                 dailyEarningsPayoutRate: draft.p3DailyBonus,
-                })
-              }}
+              })}
               disabled={saveMutation.isPending}
             >
               {saveMutation.isPending ? (

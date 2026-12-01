@@ -202,7 +202,7 @@ export default function ShiftFormPage() {
                 {form.half_day_min_hours !== '' ? ` · or worked < ${form.half_day_min_hours} h` : ''}
               </div>
               <div className="text-gray-600">
-                {punctRows.length ? `${punctRows.length} punctuality reward rule${punctRows.length > 1 ? 's' : ''} (replace branch rules)` : 'Uses branch-wide punctuality rules'}
+                {punctRows.length ? `${punctRows.length} punctuality reward rule${punctRows.length > 1 ? 's' : ''}` : 'No punctuality reward'}
               </div>
             </CardContent>
           </Card>
@@ -256,7 +256,7 @@ export default function ShiftFormPage() {
             <CardContent>
               <PunctualityRulesEditor rows={punctRows} onChange={setPunctRows} />
               <p className="mt-2 text-xs text-muted-foreground">
-                If this shift has rules they are used instead of the branch-wide rules in Incentive settings. Leave empty to use the branch rules.
+                Paid on days this shift is rostered. Leave empty for no punctuality reward.
               </p>
             </CardContent>
           </Card>

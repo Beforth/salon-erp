@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { KindBadge, hhmm, shiftLabel } from '@/components/reports/AttendanceDrawers'
+import { KIND_LABEL, KIND_TONE, MarkDayDrawer, hhmm, shiftLabel } from '@/components/reports/AttendanceDrawers'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
 
@@ -115,6 +115,88 @@ function PaySummary({ row, cycleDays }) {
   )
 }
 
+const SHORT_KIND = { present: 'P', half_day: 'Half', leave: 'L', absent: 'A', unmarked: '-' }
+const total = (rows, key) => Math.round(rows.reduce((n, r) => n + (Number(r[key]) || 0), 0) * 100) / 100
+const DAY_ROWS = [
+  ['Status', (r) => (
+    <span title={[KIND_LABEL[r.kind], r.late && 'Late', r.overtime && 'Overtime'].filter(Boolean).join(', ')} className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${KIND_TONE[r.kind]}`}>
+      {SHORT_KIND[r.kind] || r.kind}{r.late ? ' · Late' : ''}
+    </span>
+  )],
+  ['Shift', (r) => {
+    const sh = r.shift || r.planned_shift
+    return sh && <span title={shiftLabel(sh)} className="block text-[10px] leading-tight text-muted-foreground">{sh.start}<br />{sh.end}</span>
+  }],
+  ['Check in', (r) => hhmm(r.check_in)],
+  ['Check out', (r) => hhmm(r.check_out)],
+  ['Break (min)', (r) => r.break_minutes || ''],
+  ['Hours', (r) => r.hours || ''],
+  ['Last bill'],
+  ['Overtime hrs', (r) => r.overtime_hours || ''],
+  ['Late hrs', (r) => r.late_hours || ''],
+  ['Penalty hrs', (r) => r.penalty_hours || ''],
+  ['Late fine', (r) => r.late_amount ? <span className="text-red-600">{formatCurrency(r.late_amount)}</span> : ''],
+  ['Notes', (r) => r.notes && <span title={r.notes} className="block truncate px-1 text-[10px] text-muted-foreground">{r.notes}</span>],
+]
+
+/** The cycle as a grid, like the monthly register: a column per date, a row per figure. */
+function DayGrid({ rows, lastBills = [], from, to, onEdit }) {
+  const billByDate = new Map(lastBills.map((b) => [b.date, b]))
+  // Shown even on dates with no attendance: a bill there points to a missed punch.
+  const billCell = (date) => {
+    const b = billByDate.get(date)
+    return b?.last_bill_at ? <span title={`${b.bills} bill${b.bills === 1 ? '' : 's'}`}>{hhmm(b.last_bill_at)}</span> : ''
+  }
+  const columns = []
+  for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86400000) {
+    const date = new Date(t).toISOString().slice(0, 10)
+    const found = rows.filter((r) => r.date === date)
+    for (const [i, r] of (found.length ? found : [null]).entries()) columns.push({ key: `${date}-${i}`, date, r, sunday: new Date(t).getUTCDay() === 0 })
+  }
+  const count = (kind) => rows.filter((r) => r.kind === kind).length
+  const notes = rows.filter((r) => r.notes)
+  return (
+    <div className="space-y-2">
+      <p className="text-right text-xs text-muted-foreground">
+        {total(rows, 'hours')} h · Overtime {total(rows, 'overtime_hours')} h · Penalty {total(rows, 'penalty_hours')} h · Late fine {formatCurrency(total(rows, 'late_amount'))} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
+      </p>
+      <div className="overflow-x-auto rounded-lg border">
+        <table className="w-full table-fixed border-collapse text-center text-[11px]" style={{ minWidth: 112 + columns.length * 52 }}>
+          <thead>
+            <tr className="border-b-2">
+              <th className="sticky left-0 z-10 w-28 border-r-2 bg-card" />
+              {columns.map((c) => {
+                const d = new Date(`${c.date}T00:00:00Z`)
+                return (
+                  <th key={c.key} className={`p-0 font-semibold ${c.sunday ? 'bg-muted' : ''}`}>
+                    <button type="button" disabled={!onEdit} onClick={() => onEdit(c)} title={c.r?.branch || undefined} aria-label={`Change attendance for ${day(c.date)}`} className="block w-full py-1 enabled:cursor-pointer enabled:hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      {d.getUTCDate()} {MONTHS[d.getUTCMonth()]}
+                      <span className="block text-[9px] font-normal text-muted-foreground">{d.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</span>
+                    </button>
+                  </th>
+                )
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {DAY_ROWS.map(([label, cell]) => (
+              <tr key={label} className="border-t">
+                <th className="sticky left-0 z-10 border-r-2 bg-card px-2 py-2 text-right text-xs font-normal">{label}</th>
+                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums ${c.sunday ? 'bg-muted' : ''} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? c.r && cell(c.r) : billCell(c.date)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {notes.length > 0 && (
+        <ul className="text-xs text-muted-foreground">
+          {notes.map((r) => <li key={r.attendance_id}><span className="font-medium text-foreground">{day(r.date)}</span> · {r.notes}</li>)}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export default function EmployeePayrollView() {
   const { id: cycleId, employeeId } = useParams()
   const navigate = useNavigate()
@@ -126,6 +208,9 @@ export default function EmployeePayrollView() {
   const qc = useQueryClient()
   const inc = data?.incentive
   const rows = useMemo(() => data?.days || [], [data])
+  const [edit, setEdit] = useState(null)
+  const locked = data?.cycle.status === 'paid'
+  const openDay = ({ date, r }) => setEdit(r ? { ...r, name: data.employee.name } : { employee_id: employeeId, name: data.employee.name, date, kind: 'unmarked' })
   const refresh = () => { qc.invalidateQueries({ queryKey: ['payroll-employee', cycleId, employeeId] }); onChanged?.() }
 
   return (
@@ -142,31 +227,8 @@ export default function EmployeePayrollView() {
           : error ? <p role="alert" className="py-10 text-center text-sm text-destructive">{errText(error)}</p> : (
           <div className="space-y-6">
             {row && <PaySummary row={row} cycleDays={cycleDays} />}
-            <Section title="Attendance, day by day" hint="Shift, and when the person actually came and went.">
-              {rows.length === 0 ? <p className="text-sm text-muted-foreground">No attendance was recorded in this period.</p> : (
-                <div className="max-h-72 overflow-auto rounded-lg border">
-                  <Table>
-                    <TableHeader className="sticky top-0 bg-card"><TableRow>
-                      {['Date', 'Status', 'Shift', 'In', 'Out', 'Hours', 'Penalty hrs', 'Late fine', 'Notes'].map((h, i) => <TableHead key={h} className={`whitespace-nowrap text-xs uppercase ${i >= 5 && i <= 7 ? 'text-right' : ''}`}>{h}</TableHead>)}
-                    </TableRow></TableHeader>
-                    <TableBody>
-                      {rows.map((r) => (
-                        <TableRow key={r.attendance_id}>
-                          <TableCell className="whitespace-nowrap">{day(r.date)}</TableCell>
-                          <TableCell><KindBadge row={r} /></TableCell>
-                          <TableCell className="whitespace-nowrap">{shiftLabel(r.shift || r.planned_shift) || '-'}</TableCell>
-                          <TableCell className="tabular-nums">{hhmm(r.check_in) || '-'}</TableCell>
-                          <TableCell className="tabular-nums">{hhmm(r.check_out) || '-'}</TableCell>
-                          <TableCell className="text-right tabular-nums">{r.hours || '-'}</TableCell>
-                          <TableCell className="text-right tabular-nums">{r.penalty_hours || '-'}</TableCell>
-                          <TableCell className="text-right tabular-nums text-red-600">{r.late_amount ? formatCurrency(r.late_amount) : '-'}</TableCell>
-                          <TableCell className="max-w-[16rem] truncate text-xs text-muted-foreground" title={r.notes || ''}>{r.notes || ''}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
+            <Section title="Attendance, day by day" hint={locked ? 'This cycle is paid, so attendance cannot be changed here.' : 'Shift, and when the person actually came and went. Click any date to change it.'}>
+              <DayGrid rows={rows} lastBills={data.last_bills} from={data.cycle.period_start} to={data.cycle.period_end} onEdit={locked ? undefined : openDay} />
             </Section>
 
             <Section title="Incentives and punctuality reward" hint={inc ? `Worked out for ${MONTHS[inc.month - 1]} ${inc.year}, the month this cycle ends in.` : undefined}>
@@ -227,6 +289,7 @@ export default function EmployeePayrollView() {
             </Section>
           </div>
         )}
+      {edit && <MarkDayDrawer target={edit} onClose={() => setEdit(null)} onSaved={refresh} />}
     </div>
   )
 }

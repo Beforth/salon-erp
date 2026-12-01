@@ -25,9 +25,10 @@ export const DRILL_TITLE = {
 
 /** "Morning 09:00-18:00", "09:00-20:00" or "Flexible" for the shift an attendance row belongs to. */
 export const shiftLabel = (sh) => (sh ? [sh.name, sh.start && sh.end ? `${sh.start}-${sh.end}` : null].filter(Boolean).join(' ') : '')
+const nextDate = (date) => new Date(Date.parse(`${date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10)
 /** A break time becomes a full date-time; a time earlier than the check-in belongs to the next day (night shift). */
 const breakStamp = (date, checkIn, b) => {
-  const next = (t) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return `${d.toISOString().slice(0, 10)}T${t}` }
+  const next = (t) => `${nextDate(date)}T${t}`
   const at = (t) => (checkIn && t < checkIn ? next(t) : `${date}T${t}`)
   const start = at(b.start)
   const end = at(b.end)
@@ -133,6 +134,8 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
   })
   const [checkIn, setCheckIn] = useState(hhmm(target.check_in))
   const [checkOut, setCheckOut] = useState(hhmm(target.check_out))
+  // A check-out earlier on the clock than the check-in happened after midnight: it stays on this day's row.
+  const nextDay = Boolean(checkIn && checkOut && checkOut < checkIn)
   const [reason, setReason] = useState('')
   const { data: lastBill } = useQuery({
     queryKey: ['hub-attendance', 'last-bill', target.employee_id, target.date, target.branch_id || ''],
@@ -158,7 +161,7 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
 
   const save = useMutation({
     mutationFn: () => {
-      if (choice === 'present' && checkIn && checkOut && checkOut <= checkIn) throw new Error('Check-out must be after check-in.')
+      if (choice === 'present' && checkIn && checkOut && checkOut === checkIn) throw new Error('Check-out cannot be the same time as check-in.')
       if (choice === 'present' && !(Number(extra || 0) >= 0 && Number(extra || 0) <= 12)) throw new Error('Extra shift hours must be between 0 and 12.')
       return attendanceService.markDay({
         employee_id: target.employee_id,
@@ -168,7 +171,7 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
         ...(shiftChanged ? { shift_id: shiftId || null } : {}),
         ...(choice === 'present' && Number(extra || 0) !== Number(currentExtra) ? { extend_hours: Number(extra || 0) } : {}),
         ...(choice === 'present' && breaksTouched && breaks ? { breaks: breaks.filter((b) => b.start && b.end).map((b) => breakStamp(target.date, checkIn, b)) } : {}),
-        ...(choice === 'present' ? { check_in: checkIn ? `${target.date}T${checkIn}` : undefined, check_out: checkOut ? `${target.date}T${checkOut}` : undefined } : {}),
+        ...(choice === 'present' ? { check_in: checkIn ? `${target.date}T${checkIn}` : undefined, check_out: checkOut ? `${nextDay ? nextDate(target.date) : target.date}T${checkOut}` : undefined } : {}),
         ...(choice !== 'present' && reason.trim() ? { reason: reason.trim() } : {}),
       })
     },
@@ -266,6 +269,7 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
             <div>
               <label htmlFor="md-out" className="mb-1 block text-xs font-medium text-muted-foreground">Check out</label>
               <Input id="md-out" type="time" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
+              {nextDay && <p role="status" className="mt-1 text-[11px] font-medium text-amber-700">Checks out on {longDate(nextDate(target.date))}</p>}
             </div>
             <div className="col-span-2">
               <label htmlFor="md-extra" className="mb-1 block text-xs font-medium text-muted-foreground">Extra shift hours (penalty)</label>
