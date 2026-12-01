@@ -50,6 +50,7 @@ import { confirmAction } from '@/lib/dialogs'
 import RolesPanel from '@/components/settings/RolesPanel'
 import { useUrlState } from '@/hooks/useUrlState'
 import { isSuperRole, useCan } from '@/lib/permissions'
+import BillNumberFormat, { DEFAULT_BILL_FORMAT } from '@/components/settings/BillNumberFormat'
 
 function SetupChecklist({ status, navigate, setActiveTab }) {
   const items = [
@@ -330,7 +331,12 @@ function SettingsPage() {
     setHasChanges(true)
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    const savedFormat = settings.bill_number_format?.value ?? DEFAULT_BILL_FORMAT
+    if (formData.bill_number_format !== undefined && formData.bill_number_format !== savedFormat) {
+      const ok = await confirmAction('Change bill numbering? New bills use the new style. Existing bills keep their numbers.')
+      if (!ok) return
+    }
     // The selfie switch is owner-managed via the Geofences tab only
     const payload = { ...formData }
     delete payload.attendance_require_selfie
@@ -612,19 +618,12 @@ function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
+              <BillNumberFormat
+                value={formData.bill_number_format ?? DEFAULT_BILL_FORMAT}
+                onChange={(v) => handleChange('bill_number_format', v)}
+              />
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <Label htmlFor="bill_prefix">Bill Number Prefix</Label>
-                  <Input
-                    id="bill_prefix"
-                    value={formData.bill_prefix || ''}
-                    onChange={(e) => handleChange('bill_prefix', e.target.value.toUpperCase())}
-                    placeholder="BILL"
-                  />
-                  <p className="text-xs text-gray-500">
-                    Bills will be numbered as {formData.bill_prefix || 'BILL'}-001, {formData.bill_prefix || 'BILL'}-002, etc.
-                  </p>
-                </div>
                 <div className="space-y-2 flex items-end">
                   <label className="flex items-center gap-2">
                     <input

@@ -1256,17 +1256,19 @@ All API endpoints are prefixed with `/api/v1`. Authentication is via Bearer toke
 
 ## Appendix B: Bill Number Format
 
-Bill numbers are auto-generated using the format:
+The owner sets the style under **Settings → Billing → Bill Numbering**. Pick a preset or type your own.
 
-```
-{BranchCode}-{Timestamp}-{Sequence}
-```
+| Code | Meaning |
+|------|---------|
+| `{BRANCH}` | Branch code |
+| `{YYYY}` / `{YY}` | Year |
+| `{MM}` / `{DD}` | Month / day |
+| `{FY}` | Financial year (April–March), e.g. `26-27` |
+| `{SEQ:6}` | Running number, here 6 digits. Must be last. |
 
-Example: `SB001-20240115-001`
+Default: `{BRANCH}-{YYYY}-{SEQ:6}`, for example `SB001-2026-000001`.
 
-- **BranchCode**: The branch's unique code (e.g., SB001).
-- **Timestamp**: Date in YYYYMMDD format.
-- **Sequence**: Incrementing number for that branch on that day.
+The running number restarts when the text before it changes. Dates are the day the bill is created (India time). Existing bills are never renumbered.
 
 ## Appendix C: Data Validation Rules
 
