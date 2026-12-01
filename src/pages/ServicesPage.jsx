@@ -17,6 +17,7 @@ import {
 import CategoryModal from '@/components/modals/CategoryModal'
 import { formatCurrency, cn } from '@/lib/utils'
 import { Plus, Search, Scissors, Loader2, Star, Pencil, FolderPlus, ChevronDown } from 'lucide-react'
+import Can from '@/components/auth/Can'
 
 function ServicesPage() {
   const navigate = useNavigate()
@@ -69,10 +70,10 @@ function ServicesPage() {
             <FolderPlus className="h-4 w-4 mr-2" />
             Manage Categories
           </Button>
-          <Button onClick={() => navigate('/services/new')}>
+          <Can permission="services.manage"><Button onClick={() => navigate('/services/new')}>
             <Plus className="h-4 w-4 mr-2" />
             Add Service
-          </Button>
+          </Button></Can>
         </div>
       </div>
 
@@ -115,10 +116,10 @@ function ServicesPage() {
             <div className="text-center py-10 text-gray-500">
               <Scissors className="h-12 w-12 mx-auto mb-3 opacity-20" />
               <p>No services found.</p>
-              <Button className="mt-4" onClick={() => navigate('/services/new')}>
+              <Can permission="services.manage"><Button className="mt-4" onClick={() => navigate('/services/new')}>
                 <Plus className="h-4 w-4 mr-2" />
                 Add your first service
-              </Button>
+              </Button></Can>
             </div>
           ) : (
             <div className="space-y-2">
@@ -191,13 +192,13 @@ function ServicesPage() {
                                 </Badge>
                               </TableCell>
                               <TableCell className="text-right">
-                                <Button
+                                <Can permission="services.manage"><Button
                                   variant="ghost"
                                   size="sm"
                                   onClick={() => navigate(`/services/${service.service_id}/edit`)}
                                 >
                                   <Pencil className="h-4 w-4" />
-                                </Button>
+                                </Button></Can>
                               </TableCell>
                             </TableRow>
                           ))}

@@ -8,7 +8,7 @@ import MyAttendancePage from './pages/MyAttendancePage'
 import ProfilePage from './pages/ProfilePage'
 import DashboardLayout from './components/layout/DashboardLayout'
 import OwnerDashboard from './pages/dashboards/OwnerDashboard'
-import RoleRoute from './components/auth/RoleRoute'
+import RoleFormPage from './pages/RoleFormPage'
 import { DialogHost } from '@/lib/dialogs'
 import ShiftFormPage from './pages/ShiftFormPage'
 import ManagerDashboard from './pages/dashboards/ManagerDashboard'
@@ -66,9 +66,6 @@ import PayrollPage from './pages/PayrollPage'
 import PayrollCycleDetailPage from './pages/PayrollCycleDetailPage'
 import EmployeePayrollView from './components/payroll/EmployeePayrollView'
 import ProtectedRoute from './components/auth/ProtectedRoute'
-
-// Pages that carry money and incentive figures: owner only.
-const OWNER_ROLES = ['owner', 'developer']
 
 function App() {
   const { isAuthenticated, user } = useSelector((state) => state.auth)
@@ -139,8 +136,8 @@ function App() {
         <Route path="bills/:id" element={<BillDetailPage />} />
         <Route path="bills/:id/edit" element={<BillCreatePage />} />
         <Route path="shifts" element={<ShiftPage />} />
-        <Route path="shifts/new" element={<RoleRoute roles={['owner', 'developer', 'manager']}><ShiftFormPage /></RoleRoute>} />
-        <Route path="shifts/:id/edit" element={<RoleRoute roles={['owner', 'developer', 'manager']}><ShiftFormPage /></RoleRoute>} />
+        <Route path="shifts/new" element={<ShiftFormPage />} />
+        <Route path="shifts/:id/edit" element={<ShiftFormPage />} />
         <Route path="shifts/assignments/:date" element={<ShiftAssignmentsPage />} />
         <Route path="employee-status" element={<EmployeeStatusPage />} />
         <Route path="services" element={<ServicesPage />} />
@@ -154,11 +151,11 @@ function App() {
         <Route path="products/:id/edit" element={<ProductFormPage />} />
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="inventory/transfers" element={<StockTransfersPage />} />
-        <Route path="reports" element={<RoleRoute roles={OWNER_ROLES}><ReportsPage /></RoleRoute>} />
-        <Route path="payroll" element={<RoleRoute roles={OWNER_ROLES}><PayrollPage /></RoleRoute>} />
-        <Route path="payroll/cycle/:id" element={<RoleRoute roles={OWNER_ROLES}><PayrollCycleDetailPage /></RoleRoute>} />
-        <Route path="payroll/cycle/:id/employee/:employeeId" element={<RoleRoute roles={OWNER_ROLES}><EmployeePayrollView /></RoleRoute>} />
-        <Route path="data-transfer" element={<RoleRoute roles={OWNER_ROLES}><DataTransferPage /></RoleRoute>} />
+        <Route path="reports" element={<ReportsPage />} />
+        <Route path="payroll" element={<PayrollPage />} />
+        <Route path="payroll/cycle/:id" element={<PayrollCycleDetailPage />} />
+        <Route path="payroll/cycle/:id/employee/:employeeId" element={<EmployeePayrollView />} />
+        <Route path="data-transfer" element={<DataTransferPage />} />
         <Route path="branches" element={<BranchesPage />} />
         <Route path="branches/new" element={<BranchFormPage />} />
         <Route path="branches/:id/edit" element={<BranchFormPage />} />
@@ -167,6 +164,7 @@ function App() {
         <Route path="staff/:id/edit" element={<StaffFormPage />} />
         <Route path="staff-performance" element={<StaffPerformancePage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="settings/roles/:role" element={<RoleFormPage />} />
         <Route path="cash-reconciliation" element={<CashReconciliationPage />} />
         <Route path="expenses" element={<ExpensesPage />} />
         <Route path="expenses/new" element={<ExpenseFormPage />} />

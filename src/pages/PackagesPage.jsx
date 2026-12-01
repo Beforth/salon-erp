@@ -17,6 +17,7 @@ import {
 import PackageCategoryModal from '@/components/modals/PackageCategoryModal'
 import { formatCurrency, cn } from '@/lib/utils'
 import { Package, Plus, Loader2, Pencil, Calendar, Tag, Search, FolderPlus, ChevronDown } from 'lucide-react'
+import Can from '@/components/auth/Can'
 
 function PackagesPage() {
   const [categoryModalOpen, setCategoryModalOpen] = useState(false)
@@ -80,10 +81,10 @@ function PackagesPage() {
             <FolderPlus className="h-4 w-4 mr-2" />
             Manage Categories
           </Button>
-          <Button onClick={handleAddPackage}>
+          <Can permission="packages.manage"><Button onClick={handleAddPackage}>
             <Plus className="h-4 w-4 mr-2" />
             Create Package
-          </Button>
+          </Button></Can>
         </div>
       </div>
 
@@ -113,9 +114,9 @@ function PackagesPage() {
             <div className="text-center text-gray-500">
               <Package className="h-12 w-12 mx-auto mb-3 opacity-20" />
               <p>No packages found.</p>
-              <Button className="mt-4" onClick={handleAddPackage}>
+              <Can permission="packages.manage"><Button className="mt-4" onClick={handleAddPackage}>
                 Create Your First Package
-              </Button>
+              </Button></Can>
             </div>
           </CardContent>
         </Card>
@@ -221,13 +222,13 @@ function PackagesPage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-right">
-                            <Button
+                            <Can permission="packages.manage"><Button
                               variant="ghost"
                               size="sm"
                               onClick={() => handleEditPackage(pkg)}
                             >
                               <Pencil className="h-4 w-4" />
-                            </Button>
+                            </Button></Can>
                           </TableCell>
                         </TableRow>
                       ))}

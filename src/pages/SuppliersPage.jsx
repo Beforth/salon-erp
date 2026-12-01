@@ -11,6 +11,7 @@ import { formatCurrency } from '@/lib/utils'
 import { supplierService } from '@/services/supplier.service'
 import SupplierModal from '@/components/modals/SupplierModal'
 import { confirmAction } from '@/lib/dialogs'
+import Can from '@/components/auth/Can'
 
 export default function SuppliersPage() {
   const { user } = useSelector((state) => state.auth)
@@ -49,10 +50,10 @@ export default function SuppliersPage() {
           <h1 className="text-2xl font-bold text-gray-900">Suppliers</h1>
           <p className="text-sm text-gray-500 mt-1">Manage product suppliers</p>
         </div>
-        <Button onClick={() => { setEditSupplier(null); setModalOpen(true) }}>
+        <Can permission="suppliers.manage"><Button onClick={() => { setEditSupplier(null); setModalOpen(true) }}>
           <Plus className="h-4 w-4 mr-2" />
           Add Supplier
-        </Button>
+        </Button></Can>
       </div>
 
       {/* Search */}
@@ -105,10 +106,10 @@ export default function SuppliersPage() {
                       <TableCell className="text-center">{s.batch_count || 0}</TableCell>
                       <TableCell>
                         <div className="flex gap-1">
-                          <Button size="sm" variant="ghost" onClick={() => { setEditSupplier(s); setModalOpen(true) }}>
+                          <Can permission="suppliers.manage"><Button size="sm" variant="ghost" onClick={() => { setEditSupplier(s); setModalOpen(true) }}>
                             <Pencil className="h-3 w-3" />
-                          </Button>
-                          <Button
+                          </Button></Can>
+                          <Can permission="suppliers.delete"><Button
                             size="sm"
                             variant="ghost"
                             className="text-red-600"
@@ -117,7 +118,7 @@ export default function SuppliersPage() {
                             }}
                           >
                             <Trash2 className="h-3 w-3" />
-                          </Button>
+                          </Button></Can>
                         </div>
                       </TableCell>
                     </TableRow>

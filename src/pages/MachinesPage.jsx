@@ -20,11 +20,13 @@ import {
 import { machineService } from '@/services/machine.service'
 import { branchService } from '@/services/branch.service'
 import { confirmAction } from '@/lib/dialogs'
+import { useCan } from '@/lib/permissions'
 
 export default function MachinesPage() {
   const { user } = useSelector((state) => state.auth)
   const queryClient = useQueryClient()
-  const isOwner = user?.role === 'owner' || user?.role === 'developer'
+  const can = useCan()
+  const canManage = can('machines.manage')
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -128,7 +130,7 @@ export default function MachinesPage() {
             Register attendance machines. Each machine is tied to one branch; punches from it attribute to that branch.
           </p>
         </div>
-        {isOwner && (
+        {canManage && (
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4 mr-2" />
             Register Machine
@@ -177,7 +179,7 @@ export default function MachinesPage() {
                   <TableHead>Branch</TableHead>
                   <TableHead>Label</TableHead>
                   <TableHead>Status</TableHead>
-                  {isOwner && <TableHead className="text-right">Actions</TableHead>}
+                  {canManage && <TableHead className="text-right">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -191,7 +193,7 @@ export default function MachinesPage() {
                         {m.is_active ? 'Active' : 'Inactive'}
                       </Badge>
                     </TableCell>
-                    {isOwner && (
+                    {canManage && (
                       <TableCell className="text-right">
                         <Button variant="ghost" size="sm" onClick={() => openEdit(m)}>
                           Edit

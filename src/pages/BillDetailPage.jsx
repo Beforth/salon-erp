@@ -78,13 +78,15 @@ const paymentIcons = {
 }
 
 import TokenFamily from '@/components/tokens/TokenFamily'
+import { useCan } from '@/lib/permissions'
 
 function BillDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { user: authUser } = useSelector((state) => state.auth)
   // Backend: only owner/manager/developer may edit a bill; owner/manager correct served-by on finished services.
-  const canEdit = ['owner', 'manager', 'developer'].includes(authUser?.role)
+  const can = useCan()
+  const canEdit = can('bills.revise')
   const [changeServedItem, setChangeServedItem] = useState(null)
   const [changingServed, setChangingServed] = useState(false)
   const [searchParams] = useSearchParams()
@@ -644,7 +646,7 @@ function BillDetailPage() {
               Complete bill &amp; collect payment
             </Button>
           )}
-          {bill.status !== 'cancelled' && canEdit && (
+          {bill.status !== 'cancelled' && canEdit && can('bills.cancel') && (
             <Button
               variant="outline"
               onClick={() => navigate(`/bills/${id}/edit`)}

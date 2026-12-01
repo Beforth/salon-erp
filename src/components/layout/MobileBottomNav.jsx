@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux'
 import { CalendarDays, ClipboardList, FilePlus2, Home, Menu, Receipt } from 'lucide-react'
 import { useSidebar } from '@/contexts/SidebarContext'
 import { cn } from '@/lib/utils'
+import { canAccessPath } from '@/lib/permissions'
 
 const getItems = (role) => {
   if (role === 'employee') {
@@ -36,7 +37,7 @@ export default function MobileBottomNav() {
   const { user } = useSelector((state) => state.auth)
   const { mobileOpen, openMobile } = useSidebar()
   const location = useLocation()
-  const items = getItems(user?.role)
+  const items = getItems(user?.role).filter((item) => canAccessPath(user, item.to))
   const isPunchActive = location.pathname === '/dashboard/employee' && location.hash === '#attendance-punch'
 
   return (

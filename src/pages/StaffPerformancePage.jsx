@@ -29,6 +29,7 @@ import { BranchColorDot } from '@/components/ui/branch-color-dot'
 import { toast } from 'sonner'
 import { PagedBody } from '@/components/ui/pager'
 import { SelectField } from '@/components/ui/select-field'
+import { useCan } from '@/lib/permissions'
 
 function getDefaultDateRange() {
   const now = new Date()
@@ -42,7 +43,8 @@ function getDefaultDateRange() {
 function StaffPerformancePage() {
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
-  const canAccessPage = isOwner || user?.role === 'manager' || user?.role === 'cashier'
+  const can = useCan()
+  const canAccessPage = can('staff_performance.view')
   const canSeeFinancials = user?.role !== 'employee'
   const showServiceEarningsCard = user?.role !== 'manager' && user?.role !== 'cashier'
   const queryClient = useQueryClient()

@@ -14,6 +14,8 @@ import SavingsPotWithdrawModal from '@/components/modals/SavingsPotWithdrawModal
 import SavingsPotHistoryModal from '@/components/modals/SavingsPotHistoryModal'
 import SavingsPotPersonModal from '@/components/modals/SavingsPotPersonModal'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
+import { useCan } from '@/lib/permissions'
+import Can from '@/components/auth/Can'
 
 function PotCard({ pot, onWithdraw, onHistory, onEdit, onDelete, canEdit, canDelete }) {
   const getProgressPercent = (balance, target) => {
@@ -72,9 +74,9 @@ function PotCard({ pot, onWithdraw, onHistory, onEdit, onDelete, canEdit, canDel
           {pot.branch_name && <p>Branch: {pot.branch_name}</p>}
         </div>
         <div className="flex flex-wrap gap-2 pt-2 border-t">
-          <Button size="sm" variant="outline" onClick={() => onWithdraw(pot)}>
+          <Can permission="savings.withdraw"><Button size="sm" variant="outline" onClick={() => onWithdraw(pot)}>
             <ArrowUpFromLine className="h-3 w-3 mr-1" /> Withdraw
-          </Button>
+          </Button></Can>
           <Button size="sm" variant="outline" onClick={() => onHistory(pot)}>
             <History className="h-3 w-3 mr-1" /> History
           </Button>
@@ -97,7 +99,9 @@ function PotCard({ pot, onWithdraw, onHistory, onEdit, onDelete, canEdit, canDel
 export default function SavingsPotsPage() {
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
-  const canManagePots = isOwner || user?.role === 'manager' || user?.role === 'cashier'
+  const can = useCan()
+  const canManagePots = can('savings.manage')
+  const canAdminPots = can('savings.admin')
   const queryClient = useQueryClient()
 
   const [potModalOpen, setPotModalOpen] = useState(false)
@@ -223,7 +227,7 @@ export default function SavingsPotsPage() {
               Deposit
             </Button>
           )}
-          {isOwner && (
+          {canAdminPots && (
             <Button variant="outline" onClick={() => { setEditPerson(null); setPersonModalOpen(true) }}>
               <User className="h-4 w-4 mr-2" />
               Add Person
@@ -314,7 +318,7 @@ export default function SavingsPotsPage() {
                         <ArrowDownToLine className="h-3 w-3 mr-1" /> Deposit
                       </Button>
                     )}
-                    {isOwner && (
+                    {canAdminPots && (
                       <>
                         <Button size="sm" variant="ghost" onClick={() => { setEditPerson(person); setPersonModalOpen(true) }}>
                           <Pencil className="h-3 w-3" />
@@ -341,7 +345,7 @@ export default function SavingsPotsPage() {
                             onEdit={(pot) => { setEditPot(pot); setPotModalOpen(true) }}
                             onDelete={handleDeletePot}
                             canEdit={canManagePots}
-                            canDelete={isOwner}
+                            canDelete={canAdminPots}
                           />
                         ))}
                       </div>
@@ -390,7 +394,7 @@ export default function SavingsPotsPage() {
                         onEdit={(pot) => { setEditPot(pot); setPotModalOpen(true) }}
                         onDelete={handleDeletePot}
                         canEdit={canManagePots}
-                        canDelete={isOwner}
+                        canDelete={canAdminPots}
                       />
                     ))}
                   </div>

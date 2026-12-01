@@ -106,6 +106,7 @@ const authSlice = createSlice({
       })
       // Get current user
       .addCase(getCurrentUser.fulfilled, (state, action) => {
+        localStorage.setItem('user', JSON.stringify(action.payload))
         state.user = action.payload
         state.isAuthenticated = true
       })

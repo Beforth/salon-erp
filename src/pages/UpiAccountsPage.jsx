@@ -15,6 +15,7 @@ import { upiAccountService } from '@/services/upiAccount.service'
 import { branchService } from '@/services/branch.service'
 import UpiAccountModal from '@/components/modals/UpiAccountModal'
 import { confirmAction } from '@/lib/dialogs'
+import Can from '@/components/auth/Can'
 
 export default function UpiAccountsPage() {
   const { user } = useSelector((state) => state.auth)
@@ -70,10 +71,10 @@ export default function UpiAccountsPage() {
           <h1 className="text-2xl font-bold text-gray-900">UPI Accounts</h1>
           <p className="text-sm text-gray-500 mt-1">Manage UPI sound box accounts and view daily collections</p>
         </div>
-        <Button onClick={() => { setEditAccount(null); setModalOpen(true) }}>
+        <Can permission="upi.manage"><Button onClick={() => { setEditAccount(null); setModalOpen(true) }}>
           <Plus className="h-4 w-4 mr-2" />
           Add Account
-        </Button>
+        </Button></Can>
       </div>
 
       {/* Accounts Grid */}
@@ -103,12 +104,12 @@ export default function UpiAccountsPage() {
                     <Badge variant={acc.is_active ? 'default' : 'secondary'}>
                       {acc.is_active ? 'Active' : 'Inactive'}
                     </Badge>
-                    <Button size="sm" variant="ghost" onClick={() => { setEditAccount(acc); setModalOpen(true) }}>
+                    <Can permission="upi.manage"><Button size="sm" variant="ghost" onClick={() => { setEditAccount(acc); setModalOpen(true) }}>
                       <Pencil className="h-3 w-3" />
-                    </Button>
-                    <Button size="sm" variant="ghost" className="text-red-600" onClick={() => handleDelete(acc)}>
+                    </Button></Can>
+                    <Can permission="upi.delete"><Button size="sm" variant="ghost" className="text-red-600" onClick={() => handleDelete(acc)}>
                       <Trash2 className="h-3 w-3" />
-                    </Button>
+                    </Button></Can>
                   </div>
                 </div>
               ))}

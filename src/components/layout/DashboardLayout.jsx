@@ -1,4 +1,8 @@
-import { Outlet } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useSelector } from 'react-redux'
+import { Loader2 } from 'lucide-react'
+import { canAccessPath, isSuperRole } from '@/lib/permissions'
+import { usePermissionSync } from '@/hooks/usePermissionSync'
 import Sidebar from './Sidebar'
 import Header from './Header'
 import MobileBottomNav from './MobileBottomNav'
@@ -7,7 +11,20 @@ import DocsFirstTimeModal from '@/components/DocsFirstTimeModal'
 import CommandCenter from './CommandCenter'
 import LicenseBanner from './LicenseBanner'
 
+/** Renders the page only when the signed-in role is allowed to open it. */
+function GuardedOutlet() {
+  const { user } = useSelector((state) => state.auth)
+  const { pathname } = useLocation()
+  // Sessions saved before permissions existed wait for /auth/me to supply them.
+  if (user && !isSuperRole(user.role) && !user.permissions) {
+    return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+  }
+  if (!canAccessPath(user, pathname)) return <Navigate to="/" replace />
+  return <Outlet />
+}
+
 function DashboardContent() {
+  usePermissionSync()
   const { collapsed, openMobile } = useSidebar()
 
   return (
@@ -35,7 +52,7 @@ function DashboardContent() {
 
         <main id="main-content" tabIndex={-1} className="flex-1 outline-none pb-24 pt-4 sm:pt-6 md:pb-8">
           <div className="w-full px-4 sm:px-6 lg:px-8 page-enter">
-            <Outlet />
+            <GuardedOutlet />
           </div>
         </main>
       </div>

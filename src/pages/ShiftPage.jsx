@@ -26,6 +26,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Clock, Loader2, Plus, Pencil, Power, PowerOff, Calendar, ChevronLeft, ChevronRight, Trash2, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import RosterGrid from '@/components/shifts/RosterGrid'
+import { useCan } from '@/lib/permissions'
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -41,7 +42,8 @@ function ShiftPage() {
 
   const { user } = useSelector((state) => state.auth)
   const isOwnerDev = ['owner', 'developer'].includes(user?.role)
-  const canManage = ['owner', 'developer', 'manager'].includes(user?.role)
+  const can = useCan()
+  const canManage = can('shifts.manage')
   const userBranchId = user?.branchId || user?.branch_id || user?.branch?.branch_id || user?.branch?.id || ''
   const [selectedBranchId, setSelectedBranchId] = useUrlState('branch', userBranchId)
 

@@ -33,6 +33,7 @@ import {
 import { toast } from 'sonner'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
+import { useCan } from '@/lib/permissions'
 
 const roleColors = {
   owner: 'bg-purple-100 text-purple-700',
@@ -49,7 +50,8 @@ function StaffPage() {
   const navigate = useNavigate()
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
-  const canDeactivate = isOwner || user?.role === 'manager' || user?.role === 'cashier'
+  const can = useCan()
+  const canDeactivate = can('staff.deactivate')
 
   const location = useLocation()
   // Filters live in the URL so they survive going to the edit page and back.

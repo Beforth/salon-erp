@@ -30,13 +30,16 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toast } from 'sonner'
 import { confirmAction } from '@/lib/dialogs'
+import { useCan } from '@/lib/permissions'
+import Can from '@/components/auth/Can'
 
 function ProductsPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
-  const canManageProducts = ['owner', 'developer', 'manager', 'cashier'].includes(user?.role)
-  const canDelete = user?.role === 'owner' || user?.role === 'developer'
+  const can = useCan()
+  const canManageProducts = can('products.manage')
+  const canDelete = can('products.delete')
 
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -106,10 +109,10 @@ function ProductsPage() {
               Print Barcodes ({selectedIds.size})
             </Button>
           )}
-          <Button onClick={() => navigate('/products/new')}>
+          <Can permission="products.manage"><Button onClick={() => navigate('/products/new')}>
             <Plus className="h-4 w-4 mr-2" />
             Add Product
-          </Button>
+          </Button></Can>
         </div>
       </div>
 
@@ -148,10 +151,10 @@ function ProductsPage() {
           ) : products.length === 0 ? (
             <div className="text-center py-10 text-gray-500">
               <p>No products found.</p>
-              <Button className="mt-4" onClick={() => navigate('/products/new')}>
+              <Can permission="products.manage"><Button className="mt-4" onClick={() => navigate('/products/new')}>
                 <Plus className="h-4 w-4 mr-2" />
                 Add your first product
-              </Button>
+              </Button></Can>
             </div>
           ) : (
             <Table>
