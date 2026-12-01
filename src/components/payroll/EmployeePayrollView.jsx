@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { KIND_LABEL, KIND_TONE, MarkDayDrawer, hhmm, shiftLabel } from '@/components/reports/AttendanceDrawers'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
+import { arrival, clockHours, duration } from '@/lib/attendanceGrid'
 import { confirmAction } from '@/lib/dialogs'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -118,37 +119,48 @@ function PaySummary({ row, cycleDays }) {
 
 const SHORT_KIND = { present: 'P', half_day: 'Half', leave: 'L', absent: 'A', unmarked: '-' }
 const total = (rows, key) => Math.round(rows.reduce((n, r) => n + (Number(r[key]) || 0), 0) * 100) / 100
-// Minutes after shift start, whether or not a late rule fines it.
-function lateBy(r) {
-  const start = (r.shift || r.planned_shift)?.start
-  const checkIn = hhmm(r.check_in)
-  if (!start || !/^\d\d:\d\d/.test(checkIn || '')) return 0
-  const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
-  let diff = mins(checkIn) - mins(start)
-  if (diff < -720) diff += 1440 // night shift, checked in after midnight
-  return Math.max(0, diff)
+const arrivalOf = (r) => arrival(hhmm(r.check_in), (r.shift || r.planned_shift)?.start)
+const hoursCell = (value) => (value ? clockHours(value) : '')
+const ARRIVAL = {
+  early: { sign: '+', tone: 'text-emerald-700', label: 'Early by' },
+  late: { sign: '-', tone: 'text-red-600', label: 'Late by' },
 }
-const duration = (m) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`)
+const MISSED_TONE = 'bg-amber-200 text-amber-900'
+// A whole column is tinted for a day on leave. Absent is shown by its red "A" alone.
+const DAY_TONE = { leave: 'bg-sky-50' }
 const DAY_ROWS = [
-  ['Status', (r) => (
-    <span title={[KIND_LABEL[r.kind], r.late && 'Late', r.overtime && 'Overtime'].filter(Boolean).join(', ')} className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${KIND_TONE[r.kind]}`}>
+  ['Status', (r) => (r.kind === 'absent'
+    ? <span title="Absent" className="text-xs font-bold text-red-600">A</span>
+    : <span title={[KIND_LABEL[r.kind], r.late && 'Late', r.overtime && 'Overtime'].filter(Boolean).join(', ')} className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${KIND_TONE[r.kind]}`}>
       {SHORT_KIND[r.kind] || r.kind}{r.late ? ' · Late' : ''}
-    </span>
-  )],
+    </span>)],
   ['Shift', (r) => {
     const sh = r.shift || r.planned_shift
     return sh && <span title={shiftLabel(sh)} className="block text-[10px] leading-tight text-muted-foreground">{sh.start}<br />{sh.end}</span>
   }],
   ['Check in', (r) => hhmm(r.check_in)],
-  ['Late by', (r) => lateBy(r) ? <span className="font-medium text-red-600">{duration(lateBy(r))}</span> : ''],
-  ['Check out', (r) => hhmm(r.check_out)],
+  ['Early / Late', (r) => {
+    const a = arrivalOf(r)
+    if (!a) return ''
+    const look = ARRIVAL[a.kind]
+    // Hours above minutes ("-5h" over "7m") so a long value stays inside its narrow column.
+    return (
+      <span title={`${look.label} ${duration(a.minutes)}`} className={`block font-medium leading-tight ${look.tone}`}>
+        {duration(a.minutes).split(' ').map((part, i) => <span key={part} className="block whitespace-nowrap">{i === 0 && look.sign}{part}</span>)}
+      </span>
+    )
+  }],
+  ['Check out', (r) => (r.missed_punch_out
+    ? <span title={r.check_out ? 'No punch-out: the system filled this time in' : 'No punch-out'} className={`rounded px-1 py-0.5 font-semibold ${MISSED_TONE}`}>{hhmm(r.check_out) || 'Missed'}</span>
+    : hhmm(r.check_out))],
+  ['System check out', (r) => r.system_check_out && <span title={r.missed_punch_out ? 'Missed punch-out: the last bill' : 'Left early: the check-out. Otherwise the later of the shift end and the last bill'}>{hhmm(r.system_check_out)}</span>],
   ['Break (min)', (r) => r.break_minutes || ''],
-  ['Hours', (r) => r.hours || ''],
   ['Last bill'],
-  ['Overtime hrs', (r) => r.overtime_hours || ''],
-  ['Late cut hrs', (r) => r.late_hours || ''],
-  ['Penalty hrs', (r) => r.penalty_hours || ''],
+  ['Overtime hrs', (r) => hoursCell(r.overtime_hours)],
+  ['Late cut hrs', (r) => hoursCell(r.late_hours)],
+  ['Penalty hrs', (r) => hoursCell(r.penalty_hours)],
   ['Late fine', (r) => r.late_amount ? <span className="text-red-600">{formatCurrency(r.late_amount)}</span> : ''],
+  ['Hours', (r) => hoursCell(r.hours)],
   ['Notes', (r) => r.notes && <span title={r.notes} className="block truncate px-1 text-[10px] text-muted-foreground">{r.notes}</span>],
 ]
 
@@ -183,11 +195,38 @@ function ApplyLateRules({ cycleId, employeeId, onSaved }) {
     onError: (e) => toast.error(errText(e)),
   })
   return (
-    <div className="flex justify-end">
-      <Button type="button" variant="outline" size="sm" disabled={run.isPending} onClick={() => run.mutate()}>
-        {run.isPending ? 'Checking…' : 'Apply shift late rules'}
-      </Button>
-    </div>
+    <Button type="button" variant="outline" size="sm" disabled={run.isPending} onClick={() => run.mutate()}>
+      {run.isPending ? 'Checking…' : 'Apply shift late rules'}
+    </Button>
+  )
+}
+
+/** Previews giving missed punch-outs the last bill as check-out, and saves it only after a yes. */
+function FillMissedCheckouts({ cycleId, employeeId, onSaved }) {
+  const run = useMutation({
+    mutationFn: async () => {
+      const preview = (await payrollService.missedCheckouts(cycleId, employeeId, true)).data
+      const left = preview.skipped.map((d) => `${short(d.date)} (${d.reason})`).join(', ')
+      if (!preview.changed.length) {
+        toast.info(left ? `Nothing to fill. Left blank: ${left}.` : 'No missed check-outs to fill.')
+        return false
+      }
+      const text = [
+        `${preview.changed.length} day(s) will get the last bill as check-out:`,
+        ...preview.changed.map((d) => `${short(d.date)}: ${hhmm(d.check_out)}, ${clockHours(d.hours)} h`),
+        left && `Left blank: ${left}.`,
+      ].filter(Boolean).join('\n')
+      if (!(await confirmAction({ title: 'Fill missed check-outs?', description: <span className="block max-h-72 overflow-y-auto whitespace-pre-line">{text}</span>, confirmLabel: 'Fill', variant: 'default' }))) return false
+      await payrollService.missedCheckouts(cycleId, employeeId, false)
+      return true
+    },
+    onSuccess: (saved) => { if (saved) { toast.success('Check-outs filled'); onSaved() } },
+    onError: (e) => toast.error(errText(e)),
+  })
+  return (
+    <Button type="button" variant="outline" size="sm" disabled={run.isPending} onClick={() => run.mutate()}>
+      {run.isPending ? 'Checking…' : 'Fill missed check-outs'}
+    </Button>
   )
 }
 
@@ -207,10 +246,15 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit }) {
   }
   const count = (kind) => rows.filter((r) => r.kind === kind).length
   const notes = rows.filter((r) => r.notes)
+  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10) // shop (IST) date
+  // A past date with no attendance record is shown as such; it may be a weekly off, so it is not called absent.
+  const emptyCell = (label, date) => (label === 'Status' && date < today
+    ? <span title="No attendance record for this date" className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${KIND_TONE.unmarked}`}>NR</span>
+    : '')
   return (
     <div className="space-y-2">
       <p className="text-right text-xs text-muted-foreground">
-        {total(rows, 'hours')} h · Overtime {total(rows, 'overtime_hours')} h · Penalty {total(rows, 'penalty_hours')} h · Late {rows.filter((r) => lateBy(r)).length} days · Late fine {formatCurrency(total(rows, 'late_amount'))} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
+        {clockHours(total(rows, 'hours'))} h · Overtime {clockHours(total(rows, 'overtime_hours'))} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days · Late fine {formatCurrency(total(rows, 'late_amount'))} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
       </p>
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full table-fixed border-collapse text-center text-[11px]" style={{ minWidth: 112 + columns.length * 52 }}>
@@ -234,12 +278,20 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit }) {
             {DAY_ROWS.map(([label, cell]) => (
               <tr key={label} className="border-t">
                 <th className="sticky left-0 z-10 border-r-2 bg-card px-2 py-2 text-right text-xs font-normal">{label}</th>
-                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums ${c.sunday ? 'bg-muted' : ''} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? c.r && cell(c.r) : billCell(c.date)}</td>)}
+                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : billCell(c.date)}</td>)}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <ul aria-label="Colour key" className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+        <li><span className="font-semibold text-emerald-700">+15m</span> early by</li>
+        <li><span className="font-semibold text-red-600">-1h 20m</span> late by</li>
+        <li><span className={`rounded px-1 font-semibold ${MISSED_TONE}`}>Missed</span> no punch-out</li>
+        <li><span className="font-bold text-red-600">A</span> absent</li>
+        <li><span className={`rounded px-1 ${DAY_TONE.leave}`}>L</span> on leave</li>
+        <li><span className={`rounded px-1 ${KIND_TONE.unmarked}`}>NR</span> no record</li>
+      </ul>
       {notes.length > 0 && (
         <ul className="text-xs text-muted-foreground">
           {notes.map((r) => <li key={r.attendance_id}><span className="font-medium text-foreground">{day(r.date)}</span> · {r.notes}</li>)}
@@ -280,7 +332,12 @@ export default function EmployeePayrollView() {
           <div className="space-y-6">
             {row && <PaySummary row={row} cycleDays={cycleDays} />}
             <Section title="Attendance, day by day" hint={locked ? 'This cycle is paid, so attendance cannot be changed here.' : 'Shift, and when the person actually came and went. Click any date to change it.'}>
-              {!locked && <ApplyLateRules cycleId={cycleId} employeeId={employeeId} onSaved={refresh} />}
+              {!locked && (
+                <div className="flex flex-wrap justify-end gap-2">
+                  <FillMissedCheckouts cycleId={cycleId} employeeId={employeeId} onSaved={refresh} />
+                  <ApplyLateRules cycleId={cycleId} employeeId={employeeId} onSaved={refresh} />
+                </div>
+              )}
               <DayGrid rows={rows} lastBills={data.last_bills} from={data.cycle.period_start} to={data.cycle.period_end} onEdit={locked ? undefined : openDay} />
             </Section>
 
