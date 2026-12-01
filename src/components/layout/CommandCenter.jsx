@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux'
 import { Keyboard, LogOut, PanelLeft, Plus, User as UserIcon, Settings as SettingsIcon } from 'lucide-react'
 import { logout } from '@/store/slices/authSlice'
 import { useSidebar } from '@/contexts/SidebarContext'
-import { getNavItemsByRole } from '@/components/layout/Sidebar'
+import { getNavItems } from '@/components/layout/Sidebar'
 import {
   CommandDialog,
   CommandInput,
@@ -86,12 +86,12 @@ export default function CommandCenter() {
   const location = useLocation()
   const dispatch = useDispatch()
   const { toggle } = useSidebar()
-  const role = useSelector((s) => s.auth.user?.role)
+  const user = useSelector((s) => s.auth.user)
   const [open, setOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
   const goPending = useRef(null)
 
-  const pages = useMemo(() => (role ? flattenNav(getNavItemsByRole(role)) : []), [role])
+  const pages = useMemo(() => (user ? flattenNav(getNavItems(user)) : []), [user])
   const allowed = useCallback((href) => pages.some((p) => p.href === href), [pages])
 
   const go = useCallback((href) => { setOpen(false); navigate(href) }, [navigate])
@@ -186,9 +186,11 @@ export default function CommandCenter() {
             <CommandItem value="action profile account" onSelect={() => go('/profile')}>
               <UserIcon /> My profile
             </CommandItem>
-            <CommandItem value="action settings preferences" onSelect={() => go('/settings')}>
-              <SettingsIcon /> Settings
-            </CommandItem>
+            {allowed('/settings') && (
+              <CommandItem value="action settings preferences" onSelect={() => go('/settings')}>
+                <SettingsIcon /> Settings
+              </CommandItem>
+            )}
             <CommandItem value="action toggle sidebar collapse" onSelect={run(toggle)}>
               <PanelLeft /> Toggle sidebar <Kbd className="ml-auto">[</Kbd>
             </CommandItem>

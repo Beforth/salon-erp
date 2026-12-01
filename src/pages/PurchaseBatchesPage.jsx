@@ -29,6 +29,7 @@ import { formatCurrency, formatDateTime } from '@/lib/utils'
 import { purchaseBatchService } from '@/services/purchaseBatch.service'
 import { supplierService } from '@/services/supplier.service'
 import { branchService } from '@/services/branch.service'
+import Can from '@/components/auth/Can'
 
 export default function PurchaseBatchesPage() {
   const navigate = useNavigate()
@@ -97,10 +98,10 @@ export default function PurchaseBatchesPage() {
             Record supplier purchases, receive stock into inventory, and track payments.
           </p>
         </div>
-        <Button onClick={() => navigate('/purchase-batches/new')}>
+        <Can permission="purchases.manage"><Button onClick={() => navigate('/purchase-batches/new')}>
           <Plus className="h-4 w-4 mr-2" />
           New Purchase
-        </Button>
+        </Button></Can>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -234,10 +235,10 @@ export default function PurchaseBatchesPage() {
                   ? 'Try clearing filters or widening the date range.'
                   : 'Create your first purchase to receive stock from a supplier.'}
               </p>
-              <Button className="mt-4" onClick={() => navigate('/purchase-batches/new')}>
+              <Can permission="purchases.manage"><Button className="mt-4" onClick={() => navigate('/purchase-batches/new')}>
                 <Plus className="h-4 w-4 mr-2" />
                 New Purchase
-              </Button>
+              </Button></Can>
             </div>
           ) : (
             <>

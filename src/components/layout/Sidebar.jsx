@@ -4,6 +4,7 @@ import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
 import { logout } from '@/store/slices/authSlice'
 import { cn } from '@/lib/utils'
+import { canAccessPath, isSuperRole } from '@/lib/permissions'
 import { useSidebar } from '@/contexts/SidebarContext'
 import { CURRENT_VERSION } from '@/data/versionHistory'
 import {
@@ -43,21 +44,22 @@ import {
   Clock,
   MapPin,
   LogOut,
+  Settings,
 } from 'lucide-react'
 
-export const getNavItemsByRole = (role) => {
+// Items without `roles` are shown to whoever may open the page (see lib/permissions).
+export const getNavItems = (user) => {
   const allNavItems = [
     { title: 'Dashboard', href: '/dashboard/owner',    icon: LayoutDashboard, roles: ['owner', 'developer'] },
     { title: 'Dashboard', href: '/dashboard/manager',  icon: LayoutDashboard, roles: ['manager'] },
     { title: 'Dashboard', href: '/dashboard/cashier',  icon: LayoutDashboard, roles: ['cashier'] },
     { title: 'Dashboard', href: '/dashboard/employee', icon: LayoutDashboard, roles: ['employee'] },
-    { title: 'Customers',        href: '/customers',        icon: Users,       roles: ['owner','developer','manager','cashier'] },
-    { title: 'Billing',          href: '/bills',            icon: Receipt,     roles: ['owner','developer','manager','cashier'] },
-    { title: 'Employee Status',  href: '/employee-status',  icon: UserCheck,   roles: ['owner','developer','manager','cashier'] },
-    { title: 'Tokens',           href: '/tokens',           icon: PackagePlus, roles: ['owner','developer','manager','cashier'] },
+    { title: 'Customers',        href: '/customers',        icon: Users },
+    { title: 'Billing',          href: '/bills',            icon: Receipt },
+    { title: 'Employee Status',  href: '/employee-status',  icon: UserCheck },
+    { title: 'Tokens',           href: '/tokens',           icon: PackagePlus },
     {
       title: 'Catalog', icon: BookOpen,
-      roles: ['owner','developer','manager','cashier'],
       children: [
         { title: 'Services',  href: '/services',  icon: Scissors  },
         { title: 'Packages',  href: '/packages',  icon: Package   },
@@ -66,7 +68,6 @@ export const getNavItemsByRole = (role) => {
     },
     {
       title: 'Inventory', icon: BoxesIcon,
-      roles: ['owner','developer','manager','cashier'],
       children: [
         { title: 'SKUs',             href: '/skus',               icon: BoxesIcon       },
         { title: 'Products',         href: '/products',           icon: ShoppingBag     },
@@ -78,12 +79,11 @@ export const getNavItemsByRole = (role) => {
         { title: 'Print Barcodes',   href: '/barcode-print',      icon: Printer         },
       ],
     },
-    { title: 'Maintenance',      href: '/maintenance',      icon: Wrench,    roles: ['owner','developer','manager','cashier','employee'] },
-    { title: 'Reports',          href: '/reports',          icon: BarChart3, roles: ['owner','developer'] },
-    { title: 'Import / Export',  href: '/data-transfer',    icon: ArrowLeftRight, roles: ['owner','developer'] },
+    { title: 'Maintenance',      href: '/maintenance',      icon: Wrench },
+    { title: 'Reports',          href: '/reports',          icon: BarChart3 },
+    { title: 'Import / Export',  href: '/data-transfer',    icon: ArrowLeftRight },
     {
       title: 'Finance', icon: Landmark,
-      roles: ['owner','developer','manager','cashier'],
       children: [
         { title: 'Savings Pots',   href: '/savings-pots',          icon: PiggyBank  },
         { title: 'Cash Drawer',    href: '/cash-reconciliation',    icon: Calculator },
@@ -91,18 +91,28 @@ export const getNavItemsByRole = (role) => {
         { title: 'UPI Accounts',   href: '/upi-accounts',          icon: Smartphone },
       ],
     },
-    { title: 'Staff',            href: '/staff',            icon: UserCog,       roles: ['owner','developer','manager','cashier'] },
-    { title: 'Shift',            href: '/shifts',           icon: Clock,         roles: ['owner','developer','manager'] },
-    { title: 'Attendance',       href: '/attendance',       icon: CalendarCheck, roles: ['owner','developer','manager','cashier'] },
-    { title: 'My Attendance',    href: '/my-attendance',    icon: MapPin,        roles: ['employee','manager','cashier'] },
-    { title: 'Staff Performance',href: '/staff-performance',icon: TrendingUp,    roles: ['owner','developer','manager','cashier'] },
-    { title: 'Payroll',          href: '/payroll',          icon: IndianRupee,   roles: ['owner','developer'] },
-    { title: 'Branches',         href: '/branches',         icon: Building2,     roles: ['owner','developer'] },
-    { title: 'Jobs',             href: '/jobs',             icon: Activity,      roles: ['owner','developer'] },
-    { title: 'Machines',         href: '/machines',         icon: Cpu,           roles: ['owner','developer'] },
-    { title: 'Docs',             href: '/docs',             icon: BookOpen,      roles: ['owner','developer','manager','cashier','employee'] },
+    { title: 'Staff',            href: '/staff',            icon: UserCog },
+    { title: 'Shift',            href: '/shifts',           icon: Clock },
+    { title: 'Attendance',       href: '/attendance',       icon: CalendarCheck },
+    { title: 'My Attendance',    href: '/my-attendance',    icon: MapPin },
+    { title: 'Staff Performance',href: '/staff-performance',icon: TrendingUp },
+    { title: 'Payroll',          href: '/payroll',          icon: IndianRupee },
+    { title: 'Branches',         href: '/branches',         icon: Building2 },
+    { title: 'Jobs',             href: '/jobs',             icon: Activity },
+    { title: 'Machines',         href: '/machines',         icon: Cpu },
+    { title: 'Docs',             href: '/docs',             icon: BookOpen },
+    { title: 'Settings',         href: '/settings',         icon: Settings },
   ]
-  return allNavItems.filter((item) => item.roles.includes(role))
+  return allNavItems.flatMap((item) => {
+    if (item.roles) return item.roles.includes(user?.role) ? [item] : []
+    // Owners have no attendance of their own to mark.
+    if (item.href === '/my-attendance' && isSuperRole(user?.role)) return []
+    if (item.children) {
+      const children = item.children.filter((child) => canAccessPath(user, child.href))
+      return children.length ? [{ ...item, children }] : []
+    }
+    return canAccessPath(user, item.href) ? [item] : []
+  })
 }
 
 // ── Nav leaf item ─────────────────────────────────────────────────────────────
@@ -392,7 +402,7 @@ function Sidebar() {
   const { user } = useSelector((state) => state.auth)
   const location = useLocation()
   const { collapsed, toggle, mobileOpen, closeMobile } = useSidebar()
-  const navItems = getNavItemsByRole(user?.role || 'employee')
+  const navItems = getNavItems(user)
 
   const handleLogout = () => {
     dispatch(logout())

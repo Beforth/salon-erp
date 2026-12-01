@@ -19,6 +19,7 @@ import ConfirmDialog from '@/components/modals/ConfirmDialog'
 import CreateTokenModal from '@/components/modals/CreateTokenModal'
 import TokenCategoriesDialog from '@/components/tokens/TokenCategoriesDialog'
 import { SelectField } from '@/components/ui/select-field'
+import { useCan } from '@/lib/permissions'
 
 const STATUS_FILTERS = [
   { value: 'open', label: 'Open' },
@@ -82,7 +83,8 @@ export default function TokensPage() {
     queryFn: () => tokenService.getCategories(),
   })
   const categories = categoriesData?.data || []
-  const canManageCategories = ['owner', 'developer', 'manager'].includes(user?.role)
+  const can = useCan()
+  const canManageCategories = can('tokens.categories')
 
   const cancelMutation = useMutation({
     mutationFn: (id) => tokenService.cancelToken(id),

@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { skuService } from '@/services/sku.service'
 import SkuModal from '@/components/modals/SkuModal'
 import { confirmAction } from '@/lib/dialogs'
+import Can from '@/components/auth/Can'
 
 export default function SkusPage() {
   const queryClient = useQueryClient()
@@ -48,10 +49,10 @@ export default function SkusPage() {
             An SKU groups product variants (e.g. "Loreal Shampoo" → 100ml, 250ml, 500ml). Each variant under it is a Product with its own barcode and price.
           </p>
         </div>
-        <Button onClick={() => { setEditSku(null); setModalOpen(true) }}>
+        <Can permission="skus.manage"><Button onClick={() => { setEditSku(null); setModalOpen(true) }}>
           <Plus className="h-4 w-4 mr-2" />
           Add SKU
-        </Button>
+        </Button></Can>
       </div>
 
       <Card>
@@ -108,9 +109,9 @@ export default function SkusPage() {
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-1">
-                        <Button size="sm" variant="ghost" onClick={() => { setEditSku(s); setModalOpen(true) }}>
+                        <Can permission="skus.manage"><Button size="sm" variant="ghost" onClick={() => { setEditSku(s); setModalOpen(true) }}>
                           <Pencil className="h-3 w-3" />
-                        </Button>
+                        </Button></Can>
                         {s.is_active ? (
                           <Button
                             size="sm"

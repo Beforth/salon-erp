@@ -15,6 +15,7 @@ import { maintenanceService } from '@/services/maintenance.service'
 import { branchService } from '@/services/branch.service'
 import MaintenanceModal from '@/components/modals/MaintenanceModal'
 import { confirmAction } from '@/lib/dialogs'
+import { useCan } from '@/lib/permissions'
 
 const STATUS_OPTIONS = [
   { value: 'sent', label: 'Sent' },
@@ -52,7 +53,9 @@ export default function MaintenancePage() {
   const queryClient = useQueryClient()
 
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
-  const canManage = isOwner || user?.role === 'manager' || user?.role === 'cashier'
+  const can = useCan()
+  const canManage = can('maintenance.manage')
+  const canDelete = can('maintenance.delete')
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editRecord, setEditRecord] = useState(null)
@@ -200,7 +203,7 @@ export default function MaintenancePage() {
                   <TableHead className="font-bold text-xs uppercase tracking-wider text-slate-500">Expected Return</TableHead>
                   <TableHead className="font-bold text-xs uppercase tracking-wider text-slate-500">Status</TableHead>
                   <TableHead className="text-right font-bold text-xs uppercase tracking-wider text-slate-500">Est. Cost</TableHead>
-                  {canManage && <TableHead className="text-right font-bold text-xs uppercase tracking-wider text-slate-500">Actions</TableHead>}
+                  {(canManage || canDelete) && <TableHead className="text-right font-bold text-xs uppercase tracking-wider text-slate-500">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -220,7 +223,7 @@ export default function MaintenancePage() {
                     <TableCell className="text-right font-bold text-slate-800 tabular-nums">
                       {record.estimated_cost != null ? formatCurrency(record.estimated_cost) : '—'}
                     </TableCell>
-                    {canManage && (
+                    {(canManage || canDelete) && (
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
                           <Button
@@ -231,7 +234,7 @@ export default function MaintenancePage() {
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </Button>
-                          {isOwner && (
+                          {canDelete && (
                             <Button
                               size="sm"
                               variant="ghost"

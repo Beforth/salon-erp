@@ -22,6 +22,8 @@ import CompleteBillModal from '@/components/modals/CompleteBillModal'
 import StartServiceModal from '@/components/modals/StartServiceModal'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
 import { SelectField } from '@/components/ui/select-field'
+import { useCan } from '@/lib/permissions'
+import Can from '@/components/auth/Can'
 
 const STATUS_TABS = [
   { value: '', label: 'All', key: '1' },
@@ -85,7 +87,11 @@ function BillsPage() {
   const queryClient = useQueryClient()
   const { user } = useSelector((s) => s.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
-  const canEdit = ['owner', 'manager', 'developer'].includes(user?.role)
+  const can = useCan()
+  const canEdit = can('bills.revise')
+  const canCreate = can('bills.create')
+  const canComplete = can('bills.update')
+  const canCancel = can('bills.cancel')
   const [params, setParams] = useSearchParams()
 
   // ---- All filters live in the address bar: Back from a bill returns to exactly this view ----
@@ -218,7 +224,7 @@ function BillsPage() {
 
   // ---- Keyboard: / search, j k move, Enter open, e edit, c complete, p print, x cancel, 1-3 status, t today ----
   const kb = useRef({})
-  kb.current = { rows, sel, view, totalPages, page, canEdit, openComplete, printBill, setP }
+  kb.current = { rows, sel, view, totalPages, page, canEdit, canComplete, canCancel, openComplete, printBill, setP }
   useEffect(() => {
     const onKey = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
@@ -260,9 +266,9 @@ function BillsPage() {
         else setConfirmComplete(row)
       } else if (row && h.view === 'bills') {
         if (k === 'e' && h.canEdit && row.status !== 'cancelled') { stop(); navigate(`/bills/${row.bill_id}/edit`) }
-        else if (k === 'c' && (row.status === 'pending' || row.status === 'partial')) { stop(); h.openComplete(row) }
+        else if (k === 'c' && h.canComplete && (row.status === 'pending' || row.status === 'partial')) { stop(); h.openComplete(row) }
         else if (k === 'p') { stop(); h.printBill(row) }
-        else if ((k === 'x' || k === 'Delete') && row.status !== 'cancelled') { stop(); setConfirmCancel(row) }
+        else if ((k === 'x' || k === 'Delete') && h.canCancel && row.status !== 'cancelled') { stop(); setConfirmCancel(row) }
       } else if (row && h.view === 'pending-services') {
         if (k === 'a' && row.status === 'in_progress') { stop(); setStartItem(row) }
         else if (k === 'c' && row.status === 'in_progress') { stop(); setConfirmComplete(row) }
@@ -313,10 +319,10 @@ function BillsPage() {
         <td className="px-3 py-2.5"><StatusPill status={b.status} /></td>
         <td className="px-2 py-2.5">
           <div className={`flex justify-end gap-0.5 transition-opacity ${on ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'}`}>
-            {(b.status === 'pending' || b.status === 'partial') && <IconBtn label="Complete & collect payment (c)" onClick={() => openComplete(b)} tone="hover:text-emerald-600"><Check className="h-4 w-4" /></IconBtn>}
+            {canComplete && (b.status === 'pending' || b.status === 'partial') && <IconBtn label="Complete & collect payment (c)" onClick={() => openComplete(b)} tone="hover:text-emerald-600"><Check className="h-4 w-4" /></IconBtn>}
             {canEdit && b.status !== 'cancelled' && <IconBtn label="Edit bill (e)" onClick={() => navigate(`/bills/${b.bill_id}/edit`)}><Pencil className="h-4 w-4" /></IconBtn>}
             <IconBtn label="Print receipt (p)" onClick={() => printBill(b)}><Printer className="h-4 w-4" /></IconBtn>
-            {b.status !== 'cancelled' && <IconBtn label={b.status === 'pending' ? 'Cancel bill (x)' : 'Delete bill (x)'} onClick={() => setConfirmCancel(b)} tone="hover:text-rose-600">{b.status === 'pending' ? <XCircle className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}</IconBtn>}
+            {canCancel && b.status !== 'cancelled' && <IconBtn label={b.status === 'pending' ? 'Cancel bill (x)' : 'Delete bill (x)'} onClick={() => setConfirmCancel(b)} tone="hover:text-rose-600">{b.status === 'pending' ? <XCircle className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}</IconBtn>}
           </div>
         </td>
       </tr>
@@ -343,10 +349,10 @@ function BillsPage() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={() => navigate(`/bills/${b.bill_id}`)}><Receipt className="mr-2 h-4 w-4" />View</DropdownMenuItem>
-            {(b.status === 'pending' || b.status === 'partial') && <DropdownMenuItem onClick={() => openComplete(b)}><Check className="mr-2 h-4 w-4" />Complete</DropdownMenuItem>}
+            {canComplete && (b.status === 'pending' || b.status === 'partial') && <DropdownMenuItem onClick={() => openComplete(b)}><Check className="mr-2 h-4 w-4" />Complete</DropdownMenuItem>}
             {canEdit && b.status !== 'cancelled' && <DropdownMenuItem onClick={() => navigate(`/bills/${b.bill_id}/edit`)}><Pencil className="mr-2 h-4 w-4" />Edit</DropdownMenuItem>}
             <DropdownMenuItem onClick={() => printBill(b)}><Printer className="mr-2 h-4 w-4" />Print</DropdownMenuItem>
-            {b.status !== 'cancelled' && <DropdownMenuItem className="text-rose-600" onClick={() => setConfirmCancel(b)}><XCircle className="mr-2 h-4 w-4" />{b.status === 'pending' ? 'Cancel' : 'Delete'}</DropdownMenuItem>}
+            {canCancel && b.status !== 'cancelled' && <DropdownMenuItem className="text-rose-600" onClick={() => setConfirmCancel(b)}><XCircle className="mr-2 h-4 w-4" />{b.status === 'pending' ? 'Cancel' : 'Delete'}</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -412,8 +418,8 @@ function BillsPage() {
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <Button variant="outline" size="sm" onClick={() => navigate('/bills/new?type=previous')}><Plus className="mr-1.5 h-4 w-4" />Previous bill</Button>
-          <Button size="sm" onClick={() => navigate('/bills/new?type=current')}><Plus className="mr-1.5 h-4 w-4" />New bill<Kbd className="ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">n</Kbd></Button>
+          <Can permission="bills.create"><Button variant="outline" size="sm" onClick={() => navigate('/bills/new?type=previous')}><Plus className="mr-1.5 h-4 w-4" />Previous bill</Button></Can>
+          <Can permission="bills.create"><Button size="sm" onClick={() => navigate('/bills/new?type=current')}><Plus className="mr-1.5 h-4 w-4" />New bill<Kbd className="ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">n</Kbd></Button></Can>
         </div>
       </div>
 

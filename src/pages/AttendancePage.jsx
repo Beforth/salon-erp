@@ -25,6 +25,7 @@ import { attendanceService } from '@/services/attendance.service'
 import { branchService } from '@/services/branch.service'
 import { machineService } from '@/services/machine.service'
 import { formatWorkedHours } from '@/lib/utils'
+import { useCan } from '@/lib/permissions'
 
 const STATUS_META = {
   on_floor:     { label: 'On floor',     badge: 'success',     icon: CheckCircle2 },
@@ -89,7 +90,8 @@ const toYearMonth = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padSta
 export default function AttendancePage() {
   const { user } = useSelector((state) => state.auth)
   const queryClient = useQueryClient()
-  const canAct = ['owner', 'developer', 'manager', 'cashier'].includes(user?.role)
+  const can = useCan()
+  const canAct = can('attendance.manage')
 
   const [branchId, setBranchId] = useState(user?.branchId || '')
   const [leaveModal, setLeaveModal] = useState(null) // { employee, reason }

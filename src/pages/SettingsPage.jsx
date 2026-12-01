@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/table'
 import {
   Settings,
+  ShieldCheck,
   Building2,
   Receipt,
   Globe,
@@ -46,6 +47,9 @@ import AttendanceApiKeysPanel from '@/components/settings/AttendanceApiKeysPanel
 import GeofencePanel from '@/components/settings/GeofencePanel'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
+import RolesPanel from '@/components/settings/RolesPanel'
+import { useUrlState } from '@/hooks/useUrlState'
+import { isSuperRole, useCan } from '@/lib/permissions'
 
 function SetupChecklist({ status, navigate, setActiveTab }) {
   const items = [
@@ -237,12 +241,15 @@ function SettingsPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { user } = useSelector((state) => state.auth)
-  const isOwner = user?.role === 'owner' || user?.role === 'developer'
+  const isOwner = isSuperRole(user?.role)
+  const can = useCan()
+  const canManage = can('settings.manage')
+  const canApiKeys = can('attendance.api_keys')
   const isStrictOwner = user?.role === 'owner'
 
   const [formData, setFormData] = useState({})
   const [hasChanges, setHasChanges] = useState(false)
-  const [activeTab, setActiveTab] = useState('setup')
+  const [activeTab, setActiveTab] = useUrlState('tab', isOwner ? 'roles' : 'setup')
 
   // Incentive state
   const [incentiveModalOpen, setIncentiveModalOpen] = useState(false)
@@ -258,7 +265,7 @@ function SettingsPage() {
   const { data: setupStatusData, isLoading: setupLoading } = useQuery({
     queryKey: ['setup-status'],
     queryFn: () => settingsService.getSetupStatus(),
-    enabled: activeTab === 'setup',
+    enabled: activeTab === 'setup' && canManage,
   })
   const setupStatus = setupStatusData?.data || null
 
@@ -352,7 +359,7 @@ function SettingsPage() {
     )
   }
 
-  if (!isOwner) {
+  if (!canManage) {
     return (
       <div className="space-y-6">
         <div>
@@ -376,32 +383,40 @@ function SettingsPage() {
           <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
           <p className="text-gray-500">Manage your salon configuration</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            onClick={handleReset}
-            disabled={resetMutation.isPending}
-          >
-            <RotateCcw className="h-4 w-4 mr-2" />
-            Reset to Defaults
-          </Button>
-          <Button
-            onClick={handleSave}
-            disabled={!hasChanges || updateMutation.isPending}
-          >
-            {updateMutation.isPending ? (
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4 mr-2" />
-            )}
-            Save Changes
-          </Button>
-        </div>
+        {activeTab !== 'roles' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={handleReset}
+              disabled={resetMutation.isPending}
+            >
+              <RotateCcw className="h-4 w-4 mr-2" />
+              Reset to Defaults
+            </Button>
+            <Button
+              onClick={handleSave}
+              disabled={!hasChanges || updateMutation.isPending}
+            >
+              {updateMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4 mr-2" />
+              )}
+              Save Changes
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Settings Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="flex w-full max-w-full justify-start overflow-x-auto lg:w-auto [&>button]:shrink-0">
+          {isOwner && (
+            <TabsTrigger value="roles" className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4" />
+              <span className="hidden sm:inline">Roles &amp; Permissions</span>
+            </TabsTrigger>
+          )}
           <TabsTrigger value="setup" className="flex items-center gap-2">
             <ListChecks className="h-4 w-4" />
             <span className="hidden sm:inline">Setup</span>
@@ -430,7 +445,7 @@ function SettingsPage() {
             <TrendingUp className="h-4 w-4" />
             <span className="hidden sm:inline">Incentives</span>
           </TabsTrigger>
-          {isOwner && (
+          {canApiKeys && (
             <TabsTrigger value="attendance-api" className="flex items-center gap-2">
               <Key className="h-4 w-4" />
               <span className="hidden sm:inline">Attendance API</span>
@@ -443,6 +458,12 @@ function SettingsPage() {
             </TabsTrigger>
           )}
         </TabsList>
+
+        {isOwner && (
+          <TabsContent value="roles">
+            <RolesPanel />
+          </TabsContent>
+        )}
 
         {/* Setup Checklist */}
         <TabsContent value="setup">
@@ -939,7 +960,7 @@ function SettingsPage() {
           </div>
         </TabsContent>
 
-        {isOwner && (
+        {canApiKeys && (
           <TabsContent value="attendance-api">
             <AttendanceApiKeysPanel />
           </TabsContent>

@@ -22,40 +22,41 @@ import TokensReport from '@/components/reports/TokensReport'
 import ProfitLossReport from '@/components/reports/ProfitLossReport'
 import LegacyReports from '@/components/reports/LegacyReports'
 import { SelectField } from '@/components/ui/select-field'
+import { useCan } from '@/lib/permissions'
 
-const ALL = ['owner', 'developer', 'manager', 'cashier']
-const MGR = ['owner', 'developer', 'manager']
-const OWNER = ['owner', 'developer']
+const SALES = 'reports.daily_sales'
+const OPS = 'reports.operations'
+const FINANCE = 'reports.financial'
 
 // branch: 'optional' = "All branches" allowed, 'warehouse' = needs a warehouse branch, 'none' = not branch based
 const REPORTS = [
-  { id: 'sales', group: 'Sales', label: 'Sales', hint: 'Revenue, bills, payments, trends', icon: BarChart3, roles: ALL, range: true, branch: 'optional', Comp: SalesReport },
-  { id: 'pl', group: 'Sales', label: 'Profit & loss', hint: 'Revenue against expenses', icon: Landmark, roles: OWNER, range: true, branch: 'optional', Comp: ProfitLossReport },
-  { id: 'customers', group: 'People', label: 'Customers', hint: 'New, returning, win-back list', icon: Users, roles: MGR, range: true, branch: 'optional', Comp: CustomersReport },
-  { id: 'staff', group: 'People', label: 'Staff', hint: 'Services and revenue per employee', icon: Star, roles: MGR, range: true, branch: 'optional', Comp: StaffReport },
-  { id: 'attendance-daily', group: 'People', label: 'Daily attendance', hint: 'Who is in, late or absent on one day', icon: CalendarCheck, roles: MGR, range: true, day: true, branch: 'optional', Comp: AttendanceDailyReport },
-  { id: 'attendance-summary', group: 'People', label: 'Attendance summary', hint: 'Days present, late, absent and overtime per person', icon: CalendarDays, roles: MGR, range: true, branch: 'optional', Comp: AttendanceSummaryReport },
-  { id: 'attendance-register', group: 'People', label: 'Monthly register', hint: 'Check in and check out for every date, printable on A4', icon: CalendarDays, roles: MGR, range: false, branch: 'optional', Comp: AttendanceRegisterReport },
-  { id: 'staff-incentives', group: 'People', label: 'Staff incentives', hint: 'Monthly incentive payouts', icon: TrendingUp, roles: MGR, range: false, branch: 'none', legacy: true },
-  { id: 'tokens', group: 'Sales', label: 'Tokens', hint: 'Tokens issued per category and how they ended', icon: Ticket, roles: MGR, range: true, branch: 'optional', Comp: TokensReport },
-  { id: 'catalog', group: 'Catalog', label: 'Services & products', hint: 'What sells, what is slowing', icon: Scissors, roles: MGR, range: true, branch: 'optional', Comp: CatalogReport },
-  { id: 'inventory', group: 'Stock', label: 'Stock levels', hint: 'Low stock and expiring items', icon: Package, roles: MGR, range: false, branch: 'none', legacy: true },
-  { id: 'stock-snapshot', group: 'Stock', label: 'Stock value', hint: 'Value of stock at every location', icon: BoxesIcon, roles: OWNER, range: false, branch: 'none', legacy: true },
-  { id: 'wh-stock', group: 'Stock', label: 'Warehouse stock', hint: 'On hand in a warehouse', icon: Warehouse, roles: OWNER, range: false, branch: 'warehouse', legacy: true },
-  { id: 'wh-purchases', group: 'Stock', label: 'Warehouse purchases', hint: 'Bought from suppliers', icon: BadgeIndianRupee, roles: OWNER, range: true, branch: 'warehouse', legacy: true },
-  { id: 'wh-transfers', group: 'Stock', label: 'Transfers out', hint: 'Sent from a warehouse to branches', icon: ArrowRightLeft, roles: OWNER, range: true, branch: 'warehouse', legacy: true },
-  { id: 'service-liability', group: 'Money', label: 'Pending services', hint: 'Paid for, not yet delivered', icon: TrendingDown, roles: MGR, range: true, branch: 'optional', legacy: true },
-  { id: 'supplier-credit', group: 'Money', label: 'Supplier credit', hint: 'What you owe suppliers', icon: Wallet, roles: MGR, range: false, branch: 'optional', legacy: true },
-  { id: 'backbar-consumption', group: 'Backbar', label: 'Backbar usage', hint: 'Bottles, usage and wastage', icon: Droplets, roles: ALL, range: true, branch: 'optional', legacy: true },
+  { id: 'sales', group: 'Sales', label: 'Sales', hint: 'Revenue, bills, payments, trends', icon: BarChart3, perm: SALES, range: true, branch: 'optional', Comp: SalesReport },
+  { id: 'pl', group: 'Sales', label: 'Profit & loss', hint: 'Revenue against expenses', icon: Landmark, perm: FINANCE, range: true, branch: 'optional', Comp: ProfitLossReport },
+  { id: 'customers', group: 'People', label: 'Customers', hint: 'New, returning, win-back list', icon: Users, perm: OPS, range: true, branch: 'optional', Comp: CustomersReport },
+  { id: 'staff', group: 'People', label: 'Staff', hint: 'Services and revenue per employee', icon: Star, perm: OPS, range: true, branch: 'optional', Comp: StaffReport },
+  { id: 'attendance-daily', group: 'People', label: 'Daily attendance', hint: 'Who is in, late or absent on one day', icon: CalendarCheck, perm: OPS, range: true, day: true, branch: 'optional', Comp: AttendanceDailyReport },
+  { id: 'attendance-summary', group: 'People', label: 'Attendance summary', hint: 'Days present, late, absent and overtime per person', icon: CalendarDays, perm: OPS, range: true, branch: 'optional', Comp: AttendanceSummaryReport },
+  { id: 'attendance-register', group: 'People', label: 'Monthly register', hint: 'Check in and check out for every date, printable on A4', icon: CalendarDays, perm: OPS, range: false, branch: 'optional', Comp: AttendanceRegisterReport },
+  { id: 'staff-incentives', group: 'People', label: 'Staff incentives', hint: 'Monthly incentive payouts', icon: TrendingUp, perm: 'incentives.report', range: false, branch: 'none', legacy: true },
+  { id: 'tokens', group: 'Sales', label: 'Tokens', hint: 'Tokens issued per category and how they ended', icon: Ticket, perm: OPS, range: true, branch: 'optional', Comp: TokensReport },
+  { id: 'catalog', group: 'Catalog', label: 'Services & products', hint: 'What sells, what is slowing', icon: Scissors, perm: OPS, range: true, branch: 'optional', Comp: CatalogReport },
+  { id: 'inventory', group: 'Stock', label: 'Stock levels', hint: 'Low stock and expiring items', icon: Package, perm: OPS, range: false, branch: 'none', legacy: true },
+  { id: 'stock-snapshot', group: 'Stock', label: 'Stock value', hint: 'Value of stock at every location', icon: BoxesIcon, perm: FINANCE, range: false, branch: 'none', legacy: true },
+  { id: 'wh-stock', group: 'Stock', label: 'Warehouse stock', hint: 'On hand in a warehouse', icon: Warehouse, perm: FINANCE, range: false, branch: 'warehouse', legacy: true },
+  { id: 'wh-purchases', group: 'Stock', label: 'Warehouse purchases', hint: 'Bought from suppliers', icon: BadgeIndianRupee, perm: FINANCE, range: true, branch: 'warehouse', legacy: true },
+  { id: 'wh-transfers', group: 'Stock', label: 'Transfers out', hint: 'Sent from a warehouse to branches', icon: ArrowRightLeft, perm: FINANCE, range: true, branch: 'warehouse', legacy: true },
+  { id: 'service-liability', group: 'Money', label: 'Pending services', hint: 'Paid for, not yet delivered', icon: TrendingDown, perm: OPS, range: true, branch: 'optional', legacy: true },
+  { id: 'supplier-credit', group: 'Money', label: 'Supplier credit', hint: 'What you owe suppliers', icon: Wallet, perm: OPS, range: false, branch: 'optional', legacy: true },
+  { id: 'backbar-consumption', group: 'Backbar', label: 'Backbar usage', hint: 'Bottles, usage and wastage', icon: Droplets, perm: 'reports.consumption', range: true, branch: 'optional', legacy: true },
 ]
 
 export default function ReportsPage() {
   const { user } = useSelector((s) => s.auth)
   const [params, setParams] = useSearchParams()
-  const role = user?.role
+  const can = useCan()
   const ownBranch = user?.branchId || null
 
-  const available = useMemo(() => REPORTS.filter((r) => r.roles.includes(role)), [role])
+  const available = useMemo(() => REPORTS.filter((r) => can(r.perm)), [can])
   const active = available.find((r) => r.id === params.get('r')) || available[0]
 
   const today = istTodayStr()

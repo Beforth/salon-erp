@@ -24,12 +24,14 @@ import {
 import { toast } from 'sonner'
 import { getYoutubeEmbedUrl } from '@/lib/utils'
 import { confirmAction } from '@/lib/dialogs'
+import { useCan } from '@/lib/permissions'
 
 const emptyForm = { title: '', youtube_link: '', description: '' }
 
 export default function DocsPage() {
   const { user } = useSelector((state) => state.auth)
-  const isOwner = user?.role === 'owner' || user?.role === 'developer'
+  const can = useCan()
+  const canManage = can('docs.manage')
   const queryClient = useQueryClient()
 
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -124,7 +126,7 @@ export default function DocsPage() {
             Tutorials and documentation on how to use the system
           </p>
         </div>
-        {isOwner && (
+        {canManage && (
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4 mr-2" />
             Add Doc
@@ -143,7 +145,7 @@ export default function DocsPage() {
           </div>
           <p className="text-base font-bold text-slate-700">No documentation guides yet</p>
           <p className="text-xs text-slate-400 mt-1">Add video guides or tutorials to help your staff</p>
-          {isOwner && (
+          {canManage && (
             <Button
               className="mt-4 bg-blue-600 hover:bg-blue-700 text-white rounded-2xl font-bold"
               onClick={openCreate}
@@ -165,7 +167,7 @@ export default function DocsPage() {
                     </div>
                     <h3 className="font-bold text-base text-slate-800 truncate">{doc.title}</h3>
                   </div>
-                  {isOwner && (
+                  {canManage && (
                     <div className="flex items-center gap-1 shrink-0">
                       <Button
                         size="sm"

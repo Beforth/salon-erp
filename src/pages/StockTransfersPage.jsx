@@ -40,6 +40,8 @@ import { toast } from 'sonner'
 import { formatDate } from '@/lib/utils'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction, promptAction } from '@/lib/dialogs'
+import { isSuperRole } from '@/lib/permissions'
+import Can from '@/components/auth/Can'
 
 const statusConfig = {
   pending: { label: 'Pending', variant: 'warning', icon: Clock },
@@ -47,12 +49,10 @@ const statusConfig = {
   cancelled: { label: 'Cancelled', variant: 'destructive', icon: XCircle },
 }
 
-const BRANCH_STAFF = new Set(['cashier', 'manager'])
-
 function StockTransfersPage() {
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
-  const isBranchStaff = BRANCH_STAFF.has(user?.role)
+  const isBranchStaff = !isSuperRole(user?.role)
   const [page, setPage] = useState(1)
   const [statusFilter, setStatusFilter] = useState('')
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -305,10 +305,10 @@ function StockTransfersPage() {
             Request stock from your branch — receiving branch cashiers/managers accept via notification
           </p>
         </div>
-        <Button onClick={() => { resetTransferForm(); setShowCreateModal(true) }}>
+        <Can permission="transfers.manage"><Button onClick={() => { resetTransferForm(); setShowCreateModal(true) }}>
           <Plus className="h-4 w-4 mr-2" />
           Request Transfer
-        </Button>
+        </Button></Can>
       </div>
 
       {pendingIncoming > 0 && (
@@ -409,9 +409,9 @@ function StockTransfersPage() {
             <div className="text-center py-10 text-gray-500">
               <ArrowRightLeft className="h-12 w-12 mx-auto mb-3 opacity-20" />
               <p>No transfers found.</p>
-              <Button className="mt-4" onClick={() => setShowCreateModal(true)}>
+              <Can permission="transfers.manage"><Button className="mt-4" onClick={() => setShowCreateModal(true)}>
                 Create Your First Transfer
-              </Button>
+              </Button></Can>
             </div>
           ) : (
             <Table>

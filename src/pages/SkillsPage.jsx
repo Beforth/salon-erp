@@ -8,6 +8,7 @@ import { skillService } from '@/services/skill.service'
 import SkillModal from '@/components/modals/SkillModal'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
 import { cn } from '@/lib/utils'
+import Can from '@/components/auth/Can'
 
 function SkillPill({ skill, onEdit, onDeactivate }) {
   return (
@@ -95,10 +96,10 @@ export default function SkillsPage() {
             Define what your employees can do. Each service can require one or more skills, and the system auto-allocates the next available employee with the right skill at billing time.
           </p>
         </div>
-        <Button onClick={() => { setEditSkill(null); setModalOpen(true) }}>
+        <Can permission="skills.manage"><Button onClick={() => { setEditSkill(null); setModalOpen(true) }}>
           <Plus className="h-4 w-4 mr-2" />
           Add Skill
-        </Button>
+        </Button></Can>
       </div>
 
       <Card>

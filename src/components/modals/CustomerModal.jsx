@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { can } from '@/lib/permissions'
 
 const initialFormData = {
   customer_name: '',
@@ -33,7 +34,7 @@ function CustomerModal({ open, onOpenChange, customer = null, minimal = false, p
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
   const isEditing = !!customer
-  const canSeePhone = ['owner', 'developer', 'manager'].includes(user?.role)
+  const canSeePhone = can(user, 'customers.full_phone')
 
   const [formData, setFormData] = useState(initialFormData)
 

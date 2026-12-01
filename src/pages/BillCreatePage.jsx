@@ -65,6 +65,7 @@ import { UserPlus } from 'lucide-react'
 import { useSidebar } from '@/contexts/SidebarContext'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
+import { can } from '@/lib/permissions'
 
 const IST = 'Asia/Kolkata'
 
@@ -1751,7 +1752,7 @@ function BillCreatePage() {
   if (isEdit && (editError || !editBill)) {
     return <Card><CardContent className="py-10 text-center text-red-500">{editError?.response?.data?.error?.message || 'Bill not found'}</CardContent></Card>
   }
-  if (isEdit && (!['owner', 'manager', 'developer'].includes(user?.role) || editBill.status === 'cancelled')) {
+  if (isEdit && (!can(user, 'bills.revise') || editBill.status === 'cancelled')) {
     return (
       <Card>
         <CardContent className="space-y-3 py-10 text-center">

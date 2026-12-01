@@ -40,6 +40,7 @@ import { toast } from 'sonner'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
+import { useCan } from '@/lib/permissions'
 
 const ROLES = [
   { value: 'employee', label: 'Employee' },
@@ -158,7 +159,8 @@ function StaffFormPage() {
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
-  const canMerge = isOwner || user?.role === 'manager' || user?.role === 'cashier'
+  const can = useCan()
+  const canMerge = can('staff.manage')
   const isEditing = !!id
 
   const [formData, setFormData] = useState(initialFormData)

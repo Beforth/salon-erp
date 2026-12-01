@@ -37,6 +37,8 @@ import ExpenseCategoryModal from '@/components/modals/ExpenseCategoryModal'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
 import CategoryFilter from '@/components/expenses/CategoryFilter'
+import { useCan } from '@/lib/permissions'
+import Can from '@/components/auth/Can'
 
 const PAYMENT_MODES = [
   { value: '', label: 'All Modes' },
@@ -83,8 +85,9 @@ function ExpensesPage() {
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
-  const canCreateCategory = isOwner || user?.role === 'manager'
-  const canDeleteExpense = isOwner || user?.role === 'manager' || user?.role === 'cashier'
+  const can = useCan()
+  const canCreateCategory = can('expenses.categories')
+  const canDeleteExpense = can('expenses.manage')
 
   const navigate = useNavigate()
   const searchRef = useRef(null)
@@ -253,10 +256,10 @@ function ExpensesPage() {
           <p className="text-gray-500">Track and manage salon expenses</p>
         </div>
         {activeTab === 'expenses' ? (
-          <Button onClick={handleAddExpense}>
+          <Can permission="expenses.manage"><Button onClick={handleAddExpense}>
             <Plus className="h-4 w-4 mr-2" />
             Add Expense <kbd className="ml-2 rounded bg-white/20 px-1 text-[10px]">N</kbd>
-          </Button>
+          </Button></Can>
         ) : canCreateCategory ? (
           <Button onClick={handleAddCategory}>
             <Plus className="h-4 w-4 mr-2" />
@@ -641,7 +644,7 @@ function ExpensesPage() {
                               <Pencil className="h-4 w-4" />
                             </Button>
                           )}
-                          {isOwner && (cat.expense_count ?? 0) === 0 && (
+                          {can('expenses.categories_delete') && (cat.expense_count ?? 0) === 0 && (
                             <Button
                               variant="ghost"
                               size="sm"

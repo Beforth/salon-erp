@@ -17,6 +17,7 @@ import {
 import CustomerModal from '@/components/modals/CustomerModal'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { Plus, Search, Users, Loader2, Pencil } from 'lucide-react'
+import Can from '@/components/auth/Can'
 
 function CustomersPage() {
   const navigate = useNavigate()
@@ -51,10 +52,10 @@ function CustomersPage() {
           <h1 className="text-2xl font-bold text-gray-900">Customers</h1>
           <p className="text-gray-500">Manage your customer database</p>
         </div>
-        <Button onClick={handleAddCustomer}>
+        <Can permission="customers.create"><Button onClick={handleAddCustomer}>
           <Plus className="h-4 w-4 mr-2" />
           Add Customer
-        </Button>
+        </Button></Can>
       </div>
 
       {/* Search and Filters */}
@@ -136,13 +137,13 @@ function CustomersPage() {
                         : 'Never'}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Button
+                      <Can permission="customers.edit"><Button
                         variant="ghost"
                         size="sm"
                         onClick={() => handleEditCustomer(customer)}
                       >
                         <Pencil className="h-4 w-4" />
-                      </Button>
+                      </Button></Can>
                       <Button
                         variant="ghost"
                         size="sm"

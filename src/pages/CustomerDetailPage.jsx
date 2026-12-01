@@ -34,6 +34,7 @@ import {
   FileText,
   Pencil,
 } from 'lucide-react'
+import Can from '@/components/auth/Can'
 
 const statusColors = {
   completed: 'success',
@@ -118,10 +119,10 @@ function CustomerDetailPage() {
             <Receipt className="h-4 w-4 mr-2" />
             New Bill
           </Button>
-          <Button onClick={() => setEditModalOpen(true)}>
+          <Can permission="customers.edit"><Button onClick={() => setEditModalOpen(true)}>
             <Pencil className="h-4 w-4 mr-2" />
             Edit Customer
-          </Button>
+          </Button></Can>
         </div>
       </div>
 

@@ -12,6 +12,7 @@ import { ArrowLeft, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
+import { useCan } from '@/lib/permissions'
 
 const emptyFormData = {
   sku_id: '',
@@ -86,7 +87,8 @@ export default function ProductFormPage() {
   const { user } = useSelector((state) => state.auth)
   const isEdit = Boolean(id)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
-  const canManageProducts = ['owner', 'developer', 'manager', 'cashier'].includes(user?.role)
+  const can = useCan()
+  const canManageProducts = can('products.manage')
 
   const [formData, setFormData] = useState(emptyFormData)
   const [showAdvanced, setShowAdvanced] = useState(false)
@@ -342,7 +344,7 @@ export default function ProductFormPage() {
                   placeholder={isEdit ? '' : 'Auto-generated on save'}
                   className="font-mono bg-gray-50"
                 />
-                {isEdit && isOwner && (
+                {isEdit && can('products.delete') && (
                   <Button
                     type="button"
                     variant="outline"

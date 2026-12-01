@@ -10,6 +10,7 @@ import { SelectField } from '@/components/ui/select-field'
 import { branchService } from '@/services/branch.service'
 import { dataTransferService, errorMessage, saveBlob } from '@/services/dataTransfer.service'
 import { cn } from '@/lib/utils'
+import { useCan } from '@/lib/permissions'
 
 const HINTS = {
   customers: 'People who visit. Matched by phone number.',
@@ -42,7 +43,8 @@ function Stat({ label, value, tone }) {
 
 export default function DataTransferPage() {
   const { user } = useSelector((s) => s.auth)
-  const isOwner = ['owner', 'developer'].includes(user?.role)
+  const can = useCan()
+  const canTransfer = can('data_transfer.manage')
   const [entityKey, setEntityKey] = useState('customers')
   const [format, setFormat] = useState('xlsx')
   const [from, setFrom] = useState(monthStartIso())
@@ -55,8 +57,8 @@ export default function DataTransferPage() {
   const [committed, setCommitted] = useState(null)
   const inputRef = useRef(null)
 
-  const { data: entitiesData } = useQuery({ queryKey: ['data-transfer-entities'], queryFn: dataTransferService.getEntities, enabled: isOwner })
-  const { data: branchesData } = useQuery({ queryKey: ['branches', 'active'], queryFn: () => branchService.getBranches({ is_active: 'true' }), enabled: isOwner })
+  const { data: entitiesData } = useQuery({ queryKey: ['data-transfer-entities'], queryFn: dataTransferService.getEntities, enabled: canTransfer })
+  const { data: branchesData } = useQuery({ queryKey: ['branches', 'active'], queryFn: () => branchService.getBranches({ is_active: 'true' }), enabled: canTransfer })
   const entities = entitiesData?.data || []
   const branches = branchesData?.data || []
   const entity = useMemo(() => entities.find((e) => e.key === entityKey), [entities, entityKey])
@@ -123,7 +125,7 @@ export default function DataTransferPage() {
     saveBlob(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8;' }), 'new-staff-logins.csv')
   }
 
-  if (!isOwner) return <div className="py-16 text-center text-muted-foreground">Only the owner can import and export data.</div>
+  if (!canTransfer) return <div className="py-16 text-center text-muted-foreground">You do not have permission to import and export data.</div>
 
   const s = report?.summary
   const canImport = report && report.summary.error === 0 && report.summary.create + report.summary.update > 0
