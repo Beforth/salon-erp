@@ -7,6 +7,7 @@ export const payrollService = {
   getCycle: (id) => api.get(`/payroll/cycles/${id}`),
   getEmployee: (id, employeeId) => api.get(`/payroll/cycles/${id}/employees/${employeeId}`),
   lateRules: (id, employeeId, dryRun) => api.post(`/payroll/cycles/${id}/employees/${employeeId}/late-rules`, { dry_run: dryRun }),
+  missedCheckouts: (id, employeeId, dryRun) => api.post(`/payroll/cycles/${id}/employees/${employeeId}/missed-checkouts`, { dry_run: dryRun }),
   saveAdvances: (id, employeeId, deductions) => api.put(`/payroll/cycles/${id}/employees/${employeeId}/advances`, { deductions }),
   saveEntry: (id, employeeId, data) => api.put(`/payroll/cycles/${id}/employees/${employeeId}`, data),
   resetEntry: (id, employeeId) => api.delete(`/payroll/cycles/${id}/employees/${employeeId}`),
