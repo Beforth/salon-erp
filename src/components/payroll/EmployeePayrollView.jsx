@@ -110,6 +110,7 @@ function PaySummary({ row, cycleDays }) {
         <Line label="Punctuality reward" value={row.punctuality_amount} sign="+" />
         <Line label="Unpaid expenses owed" value={row.expenses_due} sign="+" />
         <Line label="Late fine" value={row.late_amount} sign="-" />
+        {row.short_amount > 0 && <Line label="Shift completion fine" value={row.short_amount} sign="-" />}
         <Line label="Advances deducted" value={row.advance_deduction} sign="-" />
         <Line label="Net to give" value={row.net_pay} strong />
       </div>
@@ -160,6 +161,15 @@ const DAY_ROWS = [
   ['Late cut hrs', (r) => hoursCell(r.late_hours)],
   ['Penalty hrs', (r) => hoursCell(r.penalty_hours)],
   ['Late fine', (r) => r.late_amount ? <span className="text-red-600">{formatCurrency(r.late_amount)}</span> : ''],
+  ['Short by', (r) => (r.short_by_minutes ? <span title="Hours worked are below the shift's hours" className="text-red-600">{clockHours(r.short_by_minutes / 60)}</span> : '')],
+  ['Short penalty', (r) => {
+    const parts = [
+      r.short_deduct_amount > 0 && `-${formatCurrency(r.short_deduct_amount)}`,
+      r.short_deduct_hours > 0 && `-${clockHours(r.short_deduct_hours)} h`,
+      r.short_extend_hours > 0 && `+${clockHours(r.short_extend_hours)} h`,
+    ].filter(Boolean)
+    return parts.length ? <span className="block leading-tight text-red-600">{parts.map((p) => <span key={p} className="block whitespace-nowrap">{p}</span>)}</span> : ''
+  }],
   ['Hours', (r) => hoursCell(r.hours)],
   ['Notes', (r) => r.notes && <span title={r.notes} className="block truncate px-1 text-[10px] text-muted-foreground">{r.notes}</span>],
 ]
@@ -171,6 +181,9 @@ function lateSummary({ changed, skipped, check, totals: { before, after } }) {
     `Penalty hours (cuts pay): ${before.penalty_hours} → ${after.penalty_hours}.`,
     `Late fine (cuts pay): ${formatCurrency(before.late_amount)} → ${formatCurrency(after.late_amount)}.`,
     `Late cut hours (record only, pay unchanged): ${before.late_hours} → ${after.late_hours}.`,
+    `Overtime hours: ${before.overtime_hours} → ${after.overtime_hours}.`,
+    `Shift completion fine (cuts pay): ${formatCurrency(before.short_amount)} → ${formatCurrency(after.short_amount)}.`,
+    `Shift completion hours (cut pay): ${before.short_hours} → ${after.short_hours}.`,
     `Half days: ${before.half_day} → ${after.half_day}.`,
     check.length && `Over 3 hours late, maybe a missed punch: ${list(check)}. Cancel and fix those dates first if wrong.`,
     skipped.length && `Left as they are: ${skipped.map((d) => `${short(d.date)} (${d.reason})`).join(', ')}.`,
@@ -187,16 +200,16 @@ function ApplyLateRules({ cycleId, employeeId, onSaved }) {
         toast.info(`Nothing to change.${left}`)
         return false
       }
-      if (!(await confirmAction({ title: 'Apply shift late rules?', description: <span className="block max-h-72 overflow-y-auto whitespace-pre-line">{lateSummary(preview)}</span>, confirmLabel: 'Apply', variant: 'default' }))) return false
+      if (!(await confirmAction({ title: 'Apply shift rules?', description: <span className="block max-h-72 overflow-y-auto whitespace-pre-line">{lateSummary(preview)}</span>, confirmLabel: 'Apply', variant: 'default' }))) return false
       await payrollService.lateRules(cycleId, employeeId, false)
       return true
     },
-    onSuccess: (saved) => { if (saved) { toast.success('Late rules applied'); onSaved() } },
+    onSuccess: (saved) => { if (saved) { toast.success('Shift rules applied'); onSaved() } },
     onError: (e) => toast.error(errText(e)),
   })
   return (
     <Button type="button" variant="outline" size="sm" disabled={run.isPending} onClick={() => run.mutate()}>
-      {run.isPending ? 'Checking…' : 'Apply shift late rules'}
+      {run.isPending ? 'Checking…' : 'Apply shift rules'}
     </Button>
   )
 }
@@ -254,7 +267,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit }) {
   return (
     <div className="space-y-2">
       <p className="text-right text-xs text-muted-foreground">
-        {clockHours(total(rows, 'hours'))} h · Overtime {clockHours(total(rows, 'overtime_hours'))} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days · Late fine {formatCurrency(total(rows, 'late_amount'))} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
+        {clockHours(total(rows, 'hours'))} h · Overtime {clockHours(total(rows, 'overtime_hours'))} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h · Short fine {formatCurrency(total(rows, 'short_deduct_amount'))} · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days · Late fine {formatCurrency(total(rows, 'late_amount'))} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
       </p>
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full table-fixed border-collapse text-center text-[11px]" style={{ minWidth: 112 + columns.length * 52 }}>

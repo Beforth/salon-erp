@@ -35,6 +35,7 @@ export default function ShiftFormPage() {
   const queryClient = useQueryClient()
   const [form, setForm] = useState(initialForm)
   const [tiers, setTiers] = useState([])
+  const [completion, setCompletion] = useState([])
   const [punctRows, setPunctRows] = useState([])
   const [saving, setSaving] = useState(false)
 
@@ -59,6 +60,11 @@ export default function ShiftFormPage() {
       half_day_min_hours: shift.half_day_min_hours == null ? '' : String(shift.half_day_min_hours),
     })
     setPunctRows(rulesToRows(shift.punctuality_rules))
+    setCompletion((shift.completion_tiers || []).map((t) => {
+      if (t.extend_hours != null) return { after_min: String(t.after_min), kind: 'extend', value: String(t.extend_hours) }
+      if (t.deduct_hours != null && t.deduct_amount == null) return { after_min: String(t.after_min), kind: 'hours', value: String(t.deduct_hours) }
+      return { after_min: String(t.after_min), kind: 'amount', value: String(t.deduct_amount ?? '') }
+    }))
     setTiers((shift.late_tiers || []).map((t) => {
       const flag = t.flag_queue === true
       if (t.extend_hours != null) return { after_min: String(t.after_min), kind: 'extend', value: String(t.extend_hours), flag }
@@ -95,13 +101,24 @@ export default function ShiftFormPage() {
       halfDayMinHours: form.half_day_min_hours,
     })
     if (!built.ok) { toast.error(built.error); return }
+    const completionTiers = []
+    let previous = 0
+    for (const [i, t] of completion.entries()) {
+      const after = Number(t.after_min)
+      const value = Number(t.value)
+      if (!Number.isInteger(after) || after < 1 || after > 1440) { toast.error(`Completion rule ${i + 1}: minutes short must be a whole number (1-1440)`); return }
+      if (after <= previous) { toast.error('Completion rules must be in increasing order of minutes short'); return }
+      if (!(value > 0)) { toast.error(`Completion rule ${i + 1}: enter an amount or hours above 0`); return }
+      completionTiers.push({ after_min: after, [t.kind === 'amount' ? 'deduct_amount' : t.kind === 'hours' ? 'deduct_hours' : 'extend_hours']: value })
+      previous = after
+    }
     const punct = rowsToRules(punctRows)
     if (!punct.ok) { toast.error(punct.error); return }
 
     const base = Object.fromEntries(Object.entries(form).filter(([k]) => !k.startsWith('half_day')))
     const otPct = String(form.overtime_extra_percent).trim() === '' ? null : Number(form.overtime_extra_percent)
     if (otPct !== null && (!Number.isFinite(otPct) || otPct < 0 || otPct > 500)) { toast.error('Overtime extra pay must be between 0 and 500 percent'); return }
-    const payload = { ...base, overtime_extra_percent: otPct, grace_period: grace, ...built.value, punctuality_rules: punct.value }
+    const payload = { ...base, overtime_extra_percent: otPct, grace_period: grace, ...built.value, completion_tiers: completionTiers, punctuality_rules: punct.value }
 
     setSaving(true)
     try {
@@ -124,6 +141,7 @@ export default function ShiftFormPage() {
 
   const selectCls = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/15'
   const setTier = (i, patch) => setTiers((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
+  const setTierAt = (setter, i, patch) => setter((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
@@ -197,6 +215,7 @@ export default function ShiftFormPage() {
                 <span className="font-mono text-gray-500">{form.start_time || '--:--'} – {form.end_time || '--:--'}</span>
               </div>
               <div className="text-gray-600">Late after {graceUntil || '—'}{tiers.length ? `, ${tiers.length} fine tier${tiers.length > 1 ? 's' : ''}` : ', no late fine'}</div>
+              <div className="text-gray-600">{completion.length ? `${completion.length} shift completion rule${completion.length > 1 ? 's' : ''}` : 'No shift completion rule'}</div>
               <div className="text-gray-600">
                 {form.half_day_late_after_min !== '' ? `Half day if late > ${form.half_day_late_after_min} min` : 'No half-day by lateness'}
                 {form.half_day_min_hours !== '' ? ` · or worked < ${form.half_day_min_hours} h` : ''}
@@ -247,6 +266,41 @@ export default function ShiftFormPage() {
               </Button>
               <p className="text-xs text-muted-foreground">
                 Applies after the grace period; the highest tier reached is used. A ₹ amount is deducted from salary as-is; hours are deducted at the employee's hourly rate. "Extend shift" adds hours to that day's shift instead of a fine, for example 10 min late → +1 hour, 20 min late → +2 hours. "Flag: last in queue" marks the employee for that day: they get no work from the queue while anyone else is free, and are only picked when everyone else is busy. Leave empty for no late fine.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle className="text-base">Shift completion rule (hours short of the shift)</CardTitle></CardHeader>
+            <CardContent className="space-y-3">
+              {completion.map((t, i) => (
+                <div key={i} className="flex flex-wrap items-end gap-2">
+                  <div className="w-40 space-y-1">
+                    <Label className="text-xs">Short by (min) ≥</Label>
+                    <Input type="number" min="1" value={t.after_min} onChange={(e) => setTierAt(setCompletion, i, { after_min: e.target.value })} />
+                  </div>
+                  <div className="w-44 space-y-1">
+                    <Label className="text-xs">Then</Label>
+                    <SelectField value={t.kind} onChange={(e) => setTierAt(setCompletion, i, { kind: e.target.value })} className={selectCls}>
+                      <option value="amount">Deduct ₹ amount</option>
+                      <option value="hours">Deduct hours of pay</option>
+                      <option value="extend">Add hours (penalty)</option>
+                    </SelectField>
+                  </div>
+                  <div className="w-36 space-y-1">
+                    <Label className="text-xs">{t.kind === 'amount' ? 'Deduct (₹)' : t.kind === 'hours' ? 'Deduct (hours)' : 'Add (hours)'}</Label>
+                    <Input type="number" min="0" step={t.kind === 'amount' ? '1' : '0.25'} placeholder={t.kind === 'amount' ? 'e.g. 100' : 'e.g. 1'} value={t.value} onChange={(e) => setTierAt(setCompletion, i, { value: e.target.value })} />
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" className="h-10 w-10 p-0 text-red-400 hover:text-red-600" onClick={() => setCompletion((rows) => rows.filter((_, j) => j !== i))} aria-label="Remove completion rule">
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              ))}
+              <Button type="button" variant="outline" size="sm" onClick={() => setCompletion((rows) => [...rows, { after_min: '', kind: 'amount', value: '' }])}>
+                <Plus className="mr-1 h-4 w-4" /> Add rule
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Applies when a day ends with fewer hours worked than the shift asks for. Breaks are not worked time, and staying after the shift end first makes up the missing hours, so only hours beyond the shift count as overtime. The highest rule reached is used. A ₹ amount is deducted from salary as it is; "Deduct hours of pay" takes those hours off the hours earned; "Add hours" adds penalty hours to that day. Days with no check-out, or counted as a half day, are left out. Leave empty to only record how short the day was.
               </p>
             </CardContent>
           </Card>
