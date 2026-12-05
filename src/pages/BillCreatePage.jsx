@@ -11,6 +11,7 @@ import { chairService } from '@/services/chair.service'
 import { upiAccountService } from '@/services/upiAccount.service'
 import { attendanceService } from '@/services/attendance.service'
 import { rotationQueueService } from '@/services/rotationQueue.service'
+import QueueOverrideDialog from '@/components/modals/QueueOverrideDialog'
 import { tokenService } from '@/services/token.service'
 import { parseTokenQrPayload } from '@/lib/tokenQr'
 import TokenFamily from '@/components/tokens/TokenFamily'
@@ -178,6 +179,11 @@ function BillCreatePage() {
   const cartPanelRef = useRef(null)
   const detailsRef = useRef(null)
   const [queueOpen, setQueueOpen] = useState(false)
+  // Single-service picker: the next person in the queue is filled in; anyone else needs a reason.
+  const [queueSuggestion, setQueueSuggestion] = useState(null) // { employee_id, full_name }
+  const [slotOverrides, setSlotOverrides] = useState({}) // employee_id -> { reason_id, note }
+  const [pendingSlotPick, setPendingSlotPick] = useState(null) // { slotIdx, employee_id, full_name }
+  const suggestionForRef = useRef(null)
   const [pendingCartItem, setPendingCartItem] = useState(null)
   const [skillWarnOpen, setSkillWarnOpen] = useState(false)
   const [skillWarnMsg, setSkillWarnMsg] = useState('')
@@ -805,6 +811,16 @@ function BillCreatePage() {
     setComponentEmployees({})
     setSameEmployeeForAll(false)
     setGlobalEmployee('')
+    setQueueSuggestion(null)
+    setSlotOverrides({})
+    suggestionForRef.current = id || null
+    if (id && selectedCategory === 'services') {
+      pickFromRotationQueue({ serviceId: id }).then((row) => {
+        if (!row || suggestionForRef.current !== id) return
+        setQueueSuggestion({ employee_id: row.employee_id, full_name: row.full_name })
+        setComponentEmployees((prev) => ((prev[0] || []).filter(Boolean).length ? prev : { 0: [row.employee_id] }))
+      })
+    }
     if (!id) {
       setItemPrice('')
       return
@@ -964,6 +980,15 @@ function BillCreatePage() {
         is_multi_employee: selectedItem?.is_multi_employee ?? false,
         employee_count: selectedItem?.employee_count ?? null,
         item_status: 'completed',
+      }
+      // Keep why someone other than the next person in the queue was picked.
+      const overridden = queueSuggestion && empIds.find((id) => id !== queueSuggestion.employee_id && slotOverrides[id])
+      if (overridden) {
+        newItem.queue_override = {
+          reason_id: slotOverrides[overridden].reason_id,
+          note: slotOverrides[overridden].note,
+          suggested_employee_id: queueSuggestion.employee_id,
+        }
       }
 
       if (empIds.length === 0) {
@@ -1229,6 +1254,7 @@ function BillCreatePage() {
               )
             : 0,
         notes: item.source_package_name || null,
+        ...(item.queue_override ? { queue_override: item.queue_override } : {}),
             status: item.item_type === 'service' && startService
               ? (item.employee_ids?.filter(Boolean).length > 0 ? 'in_progress' : 'pending')
               : mapSubmitItemStatus(item.item_status, { startService: startService && (item.employee_ids || []).filter(Boolean).length > 0, itemType: item.item_type }),
@@ -2605,6 +2631,12 @@ function BillCreatePage() {
                               }).map((emp) => ({ value: emp.employee_id, label: emp.full_name }))}
                               value={((componentEmployees[0] || [])[slotIdx] || '').toString()}
                               onChange={(val) => {
+                                // Anyone other than the next person in the queue needs a reason.
+                                if (val && selectedCategory === 'services' && queueSuggestion && val !== queueSuggestion.employee_id && !slotOverrides[val]) {
+                                  const emp = employees.find((e) => e.employee_id === val)
+                                  setPendingSlotPick({ slotIdx, employee_id: val, full_name: emp?.full_name || 'this employee' })
+                                  return
+                                }
                                 const current = [...(componentEmployees[0] || [])]
                                 while (current.length <= slotIdx) current.push('')
                                 current[slotIdx] = val || ''
@@ -3758,6 +3790,22 @@ function BillCreatePage() {
         description={skillWarnMsg}
       />
 
+      <QueueOverrideDialog
+        open={!!pendingSlotPick}
+        onOpenChange={(o) => !o && setPendingSlotPick(null)}
+        suggestedName={queueSuggestion?.full_name}
+        chosenName={pendingSlotPick?.full_name}
+        onConfirm={({ reason_id, note }) => {
+          const pick = pendingSlotPick
+          setPendingSlotPick(null)
+          if (!pick) return
+          setSlotOverrides((prev) => ({ ...prev, [pick.employee_id]: { reason_id, note } }))
+          const current = [...(componentEmployees[0] || [])]
+          while (current.length <= pick.slotIdx) current.push('')
+          current[pick.slotIdx] = pick.employee_id
+          setComponentEmployees({ 0: current })
+        }}
+      />
     </div>
   )
 }

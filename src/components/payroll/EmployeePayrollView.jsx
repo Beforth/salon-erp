@@ -181,6 +181,7 @@ function lateSummary({ changed, skipped, check, totals: { before, after } }) {
     `Penalty hours (cuts pay): ${before.penalty_hours} → ${after.penalty_hours}.`,
     `Late fine (cuts pay): ${formatCurrency(before.late_amount)} → ${formatCurrency(after.late_amount)}.`,
     `Late cut hours (record only, pay unchanged): ${before.late_hours} → ${after.late_hours}.`,
+    `Hours counted (check-in to system check-out): ${clockHours(before.hours)} → ${clockHours(after.hours)}.`,
     `Overtime hours: ${before.overtime_hours} → ${after.overtime_hours}.`,
     `Shift completion fine (cuts pay): ${formatCurrency(before.short_amount)} → ${formatCurrency(after.short_amount)}.`,
     `Shift completion hours (cut pay): ${before.short_hours} → ${after.short_hours}.`,

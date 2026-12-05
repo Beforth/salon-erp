@@ -149,7 +149,7 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
     if (!target.attendance_id) { setBreaks([]); return }
     let live = true
     attendanceService.getDayBreaks(target.attendance_id)
-      .then((r) => { if (live) setBreaks((r.data || []).filter((b) => b.end).map((b) => ({ start: hhmm(b.start), end: hhmm(b.end) }))) })
+      .then((r) => { if (live) setBreaks((r.data || []).filter((b) => b.end).map((b) => ({ start: hhmm(b.start), end: hhmm(b.end), log: b }))) })
       .catch(() => { if (live) setBreaks([]) })
     return () => { live = false }
   }, [target.attendance_id])
@@ -296,6 +296,19 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
                     <Button type="button" variant="ghost" size="icon" aria-label={`Remove break ${i + 1}`} onClick={() => { setBreaksTouched(true); setBreaks((l) => l.filter((_, k) => k !== i)) }}><X className="h-4 w-4" /></Button>
                   </div>
                 ))}
+                {!breaksTouched && (breaks || []).some((b) => b.log?.kind) && (
+                  <ul className="space-y-0.5 rounded-md bg-gray-50 p-2 text-[11px] text-muted-foreground">
+                    {breaks.filter((b) => b.log?.kind).map((b, i) => (
+                      <li key={i}>
+                        <span className="font-medium text-foreground">{b.log.type_name || (b.log.kind === 'internal' ? 'Internal break' : 'External break')}</span>
+                        {` ${b.start}–${b.end} · took ${b.log.taken_minutes} min`}
+                        {b.log.limit_minutes ? ` of ${b.log.limit_minutes} allowed` : ''}
+                        {b.log.exceeded_by_minutes > 0 ? ` · ${b.log.exceeded_by_minutes} min over the limit` : ''}
+                        {b.log.cut_minutes > 0 ? ` · ${b.log.cut_minutes} min cut (${b.log.consequence === 'cut_pay' ? 'pay cut only' : 'shift left incomplete'})` : ' · nothing cut'}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </div>
             <p className="col-span-2 text-[12px] text-muted-foreground">
