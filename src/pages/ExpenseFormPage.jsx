@@ -21,7 +21,8 @@ const PAYMENT_MODES = [
   { value: 'other', label: 'Other' },
 ]
 
-const today = () => new Date().toISOString().split('T')[0]
+// Today in India, whatever the device clock zone
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
 
 const initialFormData = {
   branch_id: '',

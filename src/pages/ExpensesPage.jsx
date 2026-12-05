@@ -16,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { formatDate, formatCurrency } from '@/lib/utils'
+import { formatDateStored, formatCurrency } from '@/lib/utils'
 import {
   Plus,
   Search,
@@ -478,7 +478,7 @@ function ExpensesPage() {
                     {expenses.map((expense) => (
                       <TableRow key={expense.id}>
                         <TableCell className="whitespace-nowrap">
-                          {formatDate(expense.expense_date)}
+                          {formatDateStored(expense.expense_date)}
                           {expense.expense_time && (
                             <span className="text-xs text-muted-foreground ml-1">{expense.expense_time}</span>
                           )}
