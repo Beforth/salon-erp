@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { formatCurrency } from '@/lib/utils'
 import { Kbd } from '@/components/ui/kbd'
+import QueueOverrideDialog from '@/components/modals/QueueOverrideDialog'
 import { Loader2, Play, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -24,6 +25,10 @@ function StartServiceModal({ open, onOpenChange, item }) {
   const { user } = useSelector((state) => state.auth)
   const [selected, setSelected] = useState([]) // [{ employee_id, full_name }]
   const [pickingQueue, setPickingQueue] = useState(false)
+  // The next person in the check-in queue, picked for this service when the pop-up opens.
+  const [suggested, setSuggested] = useState(null) // { employee_id, full_name }
+  const [overrides, setOverrides] = useState({}) // employee_id -> { reason_id, note }
+  const [pendingPick, setPendingPick] = useState(null) // someone chosen from the list instead of the suggestion
 
   const branchId = item?.branch_id || user?.branchId
   const serviceId = item?.service_id || null
@@ -39,15 +44,47 @@ function StartServiceModal({ open, onOpenChange, item }) {
 
   const takenIds = new Set([...alreadyOn.map((e) => e.employee_id), ...selected.map((e) => e.employee_id)])
 
+  // Opening for a service nobody is on yet: the first person in the queue is filled in.
   useEffect(() => {
     if (!open) return
     setSelected([])
-  }, [open, item?.item_id])
+    setSuggested(null)
+    setOverrides({})
+    setPendingPick(null)
+    if (isAdding || !branchId || !serviceId) return
+    let cancelled = false
+    setPickingQueue(true)
+    rotationQueueService.pickNext({ branchId, serviceId, exclude: [], held: [] })
+      .then((res) => {
+        const row = res?.data ?? null
+        if (cancelled || !row?.employee_id) return
+        setSuggested({ employee_id: row.employee_id, full_name: row.full_name })
+        setSelected([{ employee_id: row.employee_id, full_name: row.full_name, auto: true }])
+      })
+      .catch((err) => console.warn('Rotation queue pick failed:', err))
+      .finally(() => { if (!cancelled) setPickingQueue(false) })
+    return () => { cancelled = true }
+  }, [open, item?.item_id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const addEmployee = (employeeId) => {
     const emp = employees.find((e) => e.employee_id === employeeId)
     if (!emp || takenIds.has(employeeId)) return
-    setSelected((prev) => [...prev, { employee_id: emp.employee_id, full_name: emp.full_name }])
+    const chosen = { employee_id: emp.employee_id, full_name: emp.full_name }
+    // Anyone other than the next person in the queue needs a reason.
+    if (suggested && chosen.employee_id !== suggested.employee_id) {
+      setPendingPick(chosen)
+      return
+    }
+    setSelected((prev) => [...prev, chosen])
+  }
+
+  const confirmOverride = ({ reason_id, note }) => {
+    const chosen = pendingPick
+    setPendingPick(null)
+    if (!chosen) return
+    setOverrides((prev) => ({ ...prev, [chosen.employee_id]: { reason_id, note } }))
+    // Picking instead of the automatic choice swaps it; extra people are added alongside.
+    setSelected((prev) => (prev.length === 1 && prev[0].auto ? [chosen] : [...prev, chosen]))
   }
 
   const handlePickFromQueue = async () => {
@@ -74,7 +111,11 @@ function StartServiceModal({ open, onOpenChange, item }) {
     // One call per employee; the first one starts the service, the rest join it.
     mutationFn: async () => {
       for (const emp of selected) {
-        await billService.assignEmployeeFromQueue(item.bill_id, item.item_id, { employee_id: emp.employee_id })
+        const why = overrides[emp.employee_id]
+        await billService.assignEmployeeFromQueue(item.bill_id, item.item_id, {
+          employee_id: emp.employee_id,
+          ...(why && suggested ? { queue_override: { reason_id: why.reason_id, note: why.note, suggested_employee_id: suggested.employee_id } } : {}),
+        })
       }
     },
     onSuccess: () => {
@@ -141,12 +182,17 @@ function StartServiceModal({ open, onOpenChange, item }) {
 
           <div className="space-y-2">
             <Label>{isAdding ? 'Add more employees' : 'Assign employees'}</Label>
-            <p className="text-xs text-muted-foreground">Add one or more. The service shows as Started as soon as the first one is assigned.</p>
+            <p className="text-xs text-muted-foreground">
+              {suggested && !isAdding
+                ? 'The next person in the check-in queue is filled in. Pick someone else from the list if needed; you will be asked why.'
+                : 'Add one or more. The service shows as Started as soon as the first one is assigned.'}
+            </p>
             {selected.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {selected.map((emp) => (
                   <span key={emp.employee_id} className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground">
                     {emp.full_name}
+                    {emp.auto && <span className="rounded bg-primary-foreground/20 px-1 text-[10px]">next in queue</span>}
                     <button type="button" aria-label={`Remove ${emp.full_name}`} onClick={() => setSelected((prev) => prev.filter((p) => p.employee_id !== emp.employee_id))}>
                       <X className="h-3 w-3" />
                     </button>
@@ -195,6 +241,14 @@ function StartServiceModal({ open, onOpenChange, item }) {
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <QueueOverrideDialog
+        open={!!pendingPick}
+        onOpenChange={(o) => !o && setPendingPick(null)}
+        suggestedName={suggested?.full_name}
+        chosenName={pendingPick?.full_name}
+        onConfirm={confirmOverride}
+      />
     </Dialog>
   )
 }

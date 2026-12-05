@@ -21,6 +21,7 @@ import MonthReport from '@/components/attendance/MonthReport'
 import { Kbd } from '@/components/ui/kbd'
 import { formatDeduction, formatLate as formatLateMin } from '@/lib/attendanceDay'
 import PunchMeta from '@/components/attendance/PunchMeta'
+import StartBreakDialog from '@/components/attendance/StartBreakDialog'
 import { attendanceService } from '@/services/attendance.service'
 import { branchService } from '@/services/branch.service'
 import { machineService } from '@/services/machine.service'
@@ -100,6 +101,7 @@ export default function AttendancePage() {
   const [punchDateTime, setPunchDateTime] = useState('')
   const [punchReason, setPunchReason] = useState('')
   const [editTimesModal, setEditTimesModal] = useState(null) // { employee }
+  const [breakDialog, setBreakDialog] = useState(null) // the employee whose break is being started
   const [editCheckIn, setEditCheckIn] = useState('')
   const [editCheckOut, setEditCheckOut] = useState('')
 
@@ -241,6 +243,7 @@ export default function AttendancePage() {
     mutationFn: (data) => attendanceService.startBreak(data),
     onSuccess: () => {
       toast.success('Break started')
+      setBreakDialog(null)
       queryClient.invalidateQueries({ queryKey: ['attendance-today'] })
       queryClient.invalidateQueries({ queryKey: ['attendance-detail'] })
     },
@@ -278,7 +281,9 @@ export default function AttendancePage() {
     onError: (e) => toast.error(e.response?.data?.error?.message || 'Failed'),
   })
 
-  const handleBreak = async (emp, type) => {
+  const handleBreak = async (emp, type, breakInfo) => {
+    // Starting a break first asks what kind it is (internal or external).
+    if (type === 'start' && !breakInfo) { setBreakDialog(emp); return }
     let machineNo = defaultMachineNo
     if (!machineNo && branchId) {
       try {
@@ -294,6 +299,7 @@ export default function AttendancePage() {
       machine_no: machineNo || defaultMachineNo || 'MANUAL',
       branch_id: branchId,
       reason: type === 'start' ? 'Break start (cashier)' : 'Break end (cashier)',
+      ...(type === 'start' ? { break: breakInfo } : {}),
     }
     if (type === 'start') breakStartMutation.mutate(payload)
     else breakEndMutation.mutate(payload)
@@ -733,6 +739,13 @@ export default function AttendancePage() {
                             <Badge variant={meta.badge}>
                               <Icon className="h-3 w-3 mr-1 inline" />{meta.label}
                             </Badge>
+                            {emp.current_break && (
+                              <div className="mt-1 text-[11px] text-muted-foreground">
+                                {emp.current_break.type_name || (emp.current_break.kind === 'external' ? 'External' : 'Break')}
+                                {emp.current_break.allowed_minutes ? ` · ${emp.current_break.allowed_minutes} min allowed` : emp.current_break.kind === 'external' ? ' · taken off the shift' : ''}
+                                {' · since '}{formatTimeStored(emp.current_break.started_at)}
+                              </div>
+                            )}
                           </TableCell>
                           <TableCell className="font-mono text-xs">
                             {formatTimeStored(emp.check_in)}
@@ -1031,6 +1044,14 @@ export default function AttendancePage() {
           )}
         </TabsContent>
       </Tabs>
+
+      <StartBreakDialog
+        open={!!breakDialog}
+        onOpenChange={(o) => !o && setBreakDialog(null)}
+        employeeName={breakDialog?.full_name}
+        pending={breakStartMutation.isPending}
+        onConfirm={(info) => handleBreak(breakDialog, 'start', info)}
+      />
 
       <Dialog open={!!leaveModal} onOpenChange={(o) => !o && setLeaveModal(null)}>
         <DialogContent>

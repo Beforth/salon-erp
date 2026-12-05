@@ -5,6 +5,7 @@ import { useSelector } from 'react-redux'
 import { userService } from '@/services/user.service'
 import { branchService } from '@/services/branch.service'
 import { skillService } from '@/services/skill.service'
+import { employeeTypeService } from '@/services/employeeType.service'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Button } from '@/components/ui/button'
@@ -77,6 +78,7 @@ const initialFormData = {
   shift_start: '',
   shift_end: '',
   has_flexible_timing: false,
+  employee_type_id: '',
   skill_ids: [],
 }
 
@@ -113,6 +115,7 @@ const PATCHABLE_FIELDS = [
   'shift_start',
   'shift_end',
   'has_flexible_timing',
+  'employee_type_id',
   'skill_ids',
 ]
 
@@ -268,6 +271,14 @@ function StaffFormPage() {
   })
   const allSkills = skillsData?.data || []
 
+  // Employee types (Hair Dresser, House Keeping...) the staff member can be given
+  const { data: typesData } = useQuery({
+    queryKey: ['employee-types', 'all'],
+    queryFn: () => employeeTypeService.getTypes({ all: true }),
+  })
+  const employeeTypes = (typesData?.data || []).filter((t) => t.is_active || t.id === formData.employee_type_id)
+  const chosenType = employeeTypes.find((t) => t.id === formData.employee_type_id)
+
   const toggleSkill = (skillId) => {
     setFormData((prev) => {
       const has = prev.skill_ids.includes(skillId)
@@ -354,6 +365,7 @@ function StaffFormPage() {
         shift_start: staff.employee_details?.shift_start || '',
         shift_end: staff.employee_details?.shift_end || '',
         has_flexible_timing: staff.employee_details?.has_flexible_timing ?? false,
+        employee_type_id: staff.employee_details?.employee_type_id || '',
         skill_ids: (staff.skills || []).map((s) => s.id),
       }
       setFormData(loadedFormData)
@@ -843,6 +855,27 @@ function StaffFormPage() {
                       ))}
                     </SelectField>
                   </div>
+                  {formData.role === 'employee' && (
+                  <div className="space-y-2">
+                      <Label htmlFor="employee_type_id">Employee Type</Label>
+                      <SelectField
+                        id="employee_type_id"
+                        className="w-full h-10 px-3 border rounded-md"
+                        value={formData.employee_type_id}
+                        onChange={(e) => handleChange('employee_type_id', e.target.value)}
+                      >
+                        <option value="">No type</option>
+                        {employeeTypes.map((t) => (
+                          <option key={t.id} value={t.id}>{t.name}{t.is_active ? '' : ' (hidden)'}</option>
+                        ))}
+                      </SelectField>
+                      <p className="text-xs text-muted-foreground">
+                        {chosenType
+                          ? (chosenType.in_queue ? 'This type appears in the check-in queue.' : 'This type never appears in the check-in queue.')
+                          : 'No type: appears in the check-in queue. Change what a type does under Settings > Employees > Employee types.'}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
