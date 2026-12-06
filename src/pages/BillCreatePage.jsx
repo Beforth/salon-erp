@@ -209,7 +209,8 @@ function BillCreatePage() {
   }, [cartItems])
 
   const pickFromRotationQueue = async ({ serviceId, exclude = [] } = {}) => {
-    if (!selectedBranch) return null
+    // A previous (back-dated) bill is about the past: today's queue says nothing about who did the work.
+    if (!selectedBranch || billType === 'previous') return null
     try {
       const res = await rotationQueueService.pickNext({
         branchId: selectedBranch,

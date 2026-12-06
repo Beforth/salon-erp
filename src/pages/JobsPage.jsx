@@ -15,7 +15,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog'
-import { formatDateTimeStored } from '@/lib/utils'
+import { formatDateTime } from '@/lib/utils'
 import { jobRunService } from '@/services/jobRun.service'
 
 const STATUS_BADGE = {
@@ -191,7 +191,7 @@ export default function JobsPage() {
                       onClick={() => setDetailId(r.id)}
                     >
                       <TableCell className="font-mono text-xs whitespace-nowrap">
-                        {formatDateTimeStored(r.startedAt)}
+                        {formatDateTime(r.startedAt)}
                       </TableCell>
                       <TableCell>
                         <div className="font-medium">{r.jobName}</div>
@@ -268,12 +268,12 @@ export default function JobsPage() {
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground">Started</div>
-                  <div className="font-mono text-xs">{formatDateTimeStored(detail.startedAt)}</div>
+                  <div className="font-mono text-xs">{formatDateTime(detail.startedAt)}</div>
                 </div>
                 <div>
                   <div className="text-xs text-muted-foreground">Finished</div>
                   <div className="font-mono text-xs">
-                    {detail.finishedAt ? formatDateTimeStored(detail.finishedAt) : '—'}
+                    {detail.finishedAt ? formatDateTime(detail.finishedAt) : '—'}
                   </div>
                 </div>
                 <div>

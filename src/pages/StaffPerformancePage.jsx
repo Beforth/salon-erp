@@ -30,14 +30,11 @@ import { toast } from 'sonner'
 import { PagedBody } from '@/components/ui/pager'
 import { SelectField } from '@/components/ui/select-field'
 import { useCan } from '@/lib/permissions'
+import { rangeFor } from '@/components/reports/reportRange'
 
 function getDefaultDateRange() {
-  const now = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth(), 1)
-  return {
-    start_date: start.toISOString().split('T')[0],
-    end_date: now.toISOString().split('T')[0],
-  }
+  const { from, to } = rangeFor('month') // this month so far, India calendar days
+  return { start_date: from, end_date: to }
 }
 
 function StaffPerformancePage() {

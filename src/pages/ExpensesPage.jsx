@@ -17,6 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { formatDateStored, formatCurrency } from '@/lib/utils'
+import { addDays, istTodayStr, rangeFor } from '@/components/reports/reportRange'
 import {
   Plus,
   Search,
@@ -57,28 +58,18 @@ const PAYMENT_MODE_LABELS = {
   other: 'Other',
 }
 
+const asFilter = ({ from, to }) => ({ start_date: from, end_date: to })
+
+// India calendar days (never the browser's midnight converted to UTC, which lands on the day before).
 const DATE_PRESETS = [
-  { label: 'Today', getValue: () => {
-    const today = new Date().toISOString().split('T')[0]
-    return { start_date: today, end_date: today }
-  }},
+  { label: 'Today', getValue: () => asFilter(rangeFor('today')) },
   { label: 'This Week', getValue: () => {
-    const now = new Date()
-    const start = new Date(now)
-    start.setDate(now.getDate() - now.getDay())
-    return { start_date: start.toISOString().split('T')[0], end_date: now.toISOString().split('T')[0] }
+    const today = istTodayStr()
+    const sunday = addDays(today, -new Date(`${today}T00:00:00Z`).getUTCDay())
+    return { start_date: sunday, end_date: today }
   }},
-  { label: 'This Month', getValue: () => {
-    const now = new Date()
-    const start = new Date(now.getFullYear(), now.getMonth(), 1)
-    return { start_date: start.toISOString().split('T')[0], end_date: now.toISOString().split('T')[0] }
-  }},
-  { label: 'Last Month', getValue: () => {
-    const now = new Date()
-    const start = new Date(now.getFullYear(), now.getMonth() - 1, 1)
-    const end = new Date(now.getFullYear(), now.getMonth(), 0)
-    return { start_date: start.toISOString().split('T')[0], end_date: end.toISOString().split('T')[0] }
-  }},
+  { label: 'This Month', getValue: () => asFilter(rangeFor('month')) },
+  { label: 'Last Month', getValue: () => asFilter(rangeFor('last-month')) },
 ]
 
 function ExpensesPage() {

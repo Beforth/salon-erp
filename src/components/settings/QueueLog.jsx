@@ -36,7 +36,7 @@ export function OverrideLog() {
   const rows = data?.data?.rows || []
   const total = data?.data?.total || 0
   const pages = Math.max(1, Math.ceil(total / limit))
-  const when = (v) => new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const when = (v) => new Date(v).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
 
   return (
     <Card>

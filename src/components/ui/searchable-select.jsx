@@ -5,6 +5,8 @@ import { Search, X, ChevronDown } from 'lucide-react'
 
 const DROPDOWN_MAX_HEIGHT = 220
 const DROPDOWN_GAP = 4
+const SEARCH_BAR_HEIGHT = 44
+const MIN_LIST_HEIGHT = 96
 
 /**
  * Searchable select dropdown. Menu renders in a portal so it is not clipped by
@@ -25,6 +27,7 @@ export function SearchableSelect({
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [menuStyle, setMenuStyle] = useState(null)
+  const [listMax, setListMax] = useState(DROPDOWN_MAX_HEIGHT)
   const containerRef = useRef(null)
   const dropdownRef = useRef(null)
   const inputRef = useRef(null)
@@ -44,9 +47,6 @@ export function SearchableSelect({
     if (!el) return
 
     const rect = el.getBoundingClientRect()
-    const spaceBelow = window.innerHeight - rect.bottom
-    const spaceAbove = rect.top
-    const upward = spaceBelow < DROPDOWN_MAX_HEIGHT + 48 && spaceAbove > spaceBelow
 
     const width = Math.max(rect.width, compact ? 220 : 240)
 
@@ -59,6 +59,21 @@ export function SearchableSelect({
         ? portalTarget
         : el.closest('[role="dialog"]') || document.body
     targetRef.current = target
+
+    // The menu is clipped by whatever it lives in (a dialog), so measure room inside that, not the window.
+    let visibleTop = 0
+    let visibleBottom = window.innerHeight
+    if (target && target !== document.body) {
+      const tr = target.getBoundingClientRect()
+      visibleTop = Math.max(0, tr.top)
+      visibleBottom = Math.min(window.innerHeight, tr.bottom)
+    }
+    const spaceBelow = visibleBottom - rect.bottom - DROPDOWN_GAP - 8
+    const spaceAbove = rect.top - visibleTop - DROPDOWN_GAP - 8
+    const need = DROPDOWN_MAX_HEIGHT + SEARCH_BAR_HEIGHT
+    const upward = spaceBelow < need && spaceAbove > spaceBelow
+    const room = upward ? spaceAbove : spaceBelow
+    setListMax(Math.max(MIN_LIST_HEIGHT, Math.min(DROPDOWN_MAX_HEIGHT, room - SEARCH_BAR_HEIGHT)))
 
     if (target === null) {
       setMenuStyle({
@@ -221,7 +236,7 @@ export function SearchableSelect({
       <div
         ref={listRef}
         className="overflow-y-auto py-1"
-        style={{ maxHeight: DROPDOWN_MAX_HEIGHT }}
+        style={{ maxHeight: listMax }}
       >
         {filtered.length === 0 ? (
           <div

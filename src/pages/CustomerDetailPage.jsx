@@ -252,7 +252,7 @@ function CustomerDetailPage() {
                 </div>
                 <p className="text-lg font-bold text-orange-700">
                   {statistics?.last_visit
-                    ? formatDate(statistics.last_visit)
+                    ? formatDateStored(statistics.last_visit)
                     : customer.last_visit_date
                     ? formatDate(customer.last_visit_date)
                     : 'Never'}

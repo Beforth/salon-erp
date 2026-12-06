@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { formatCurrency, formatDate, formatTime } from '@/lib/utils'
+import { formatCurrency, formatTime, formatDateStored } from '@/lib/utils'
 import { savingsPotService } from '@/services/savingsPot.service'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
 
@@ -132,7 +132,7 @@ export default function SavingsPotHistoryModal({ open, onOpenChange, pot, canMan
                 <TableBody>
                   {history.map((entry) => (
                     <TableRow key={entry.id}>
-                      <TableCell className="text-sm">{formatDate(entry.date)}</TableCell>
+                      <TableCell className="text-sm">{formatDateStored(entry.date)}</TableCell>
                       <TableCell className="text-sm">{formatTime(entry.created_at || entry.date)}</TableCell>
                       <TableCell>
                         <Badge variant={entry.type === 'deposit' ? 'default' : 'secondary'}>
