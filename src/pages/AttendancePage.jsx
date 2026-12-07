@@ -27,6 +27,7 @@ import { branchService } from '@/services/branch.service'
 import { machineService } from '@/services/machine.service'
 import { formatWorkedHours } from '@/lib/utils'
 import { useCan } from '@/lib/permissions'
+import { clockHours } from '@/lib/attendanceGrid'
 
 const STATUS_META = {
   on_floor:     { label: 'On floor',     badge: 'success',     icon: CheckCircle2 },
@@ -1017,7 +1018,7 @@ export default function AttendancePage() {
                                   </div>
                                   {empRecord.working_hours != null && (
                                     <span className="text-[8px] text-muted-foreground font-mono">
-                                      {empRecord.working_hours}h
+                                      {clockHours(empRecord.working_hours)} h
                                     </span>
                                   )}
                                 </div>
@@ -1224,7 +1225,7 @@ export default function AttendancePage() {
                       <TableCell className="font-mono text-xs">{formatTimeStored(emp.check_in)}</TableCell>
                       <TableCell className="font-mono text-xs">{formatTimeStored(emp.check_out)}</TableCell>
                       <TableCell>{emp.total_break_minutes}m</TableCell>
-                      <TableCell>{emp.working_hours != null ? `${emp.working_hours}h` : '—'}</TableCell>
+                      <TableCell>{emp.working_hours != null ? `${clockHours(emp.working_hours)} h` : '—'}</TableCell>
                       <TableCell>
                         {getLateLabel(emp)
                           ? <span className="text-destructive font-medium">{getLateLabel(emp)}</span>

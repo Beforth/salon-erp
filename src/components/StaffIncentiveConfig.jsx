@@ -2,8 +2,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { toast } from 'sonner'
-import { Plus, Trash2, Loader2, RotateCcw, Save, Info } from 'lucide-react'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
+import { Plus, Trash2, Loader2, RotateCcw, Save } from 'lucide-react'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -13,6 +13,51 @@ import { incentiveConfigService } from '@/services/incentiveConfig.service'
 import { confirmAction } from '@/lib/dialogs'
 
 const num = (v) => (v === '' || v === null || v === undefined ? '' : Number(v))
+
+function Section({ title, action, children }) {
+  return (
+    <section className="overflow-hidden rounded-lg border">
+      <div className="flex h-11 items-center justify-between gap-3 border-b bg-gray-50 px-4">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{title}</h3>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Row({ label, hint, children }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b px-4 py-2.5 last:border-b-0">
+      <div>
+        <p className="text-sm font-medium text-gray-900">{label}</p>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </div>
+      <div className="w-32 shrink-0">{children}</div>
+    </div>
+  )
+}
+
+const TIER_GRID = 'grid grid-cols-[1fr_1fr_2.25rem] items-center gap-3 px-4'
+
+function Tiers({ title, starsLabel, rateLabel, tiers, onAdd, onChange, onRemove }) {
+  return (
+    <Section
+      title={title}
+      action={<Button size="sm" variant="outline" className="h-8 bg-white text-xs" onClick={onAdd}><Plus className="mr-1 h-3 w-3" />Add tier</Button>}
+    >
+      <div className={`${TIER_GRID} border-b py-2 text-xs text-muted-foreground`}><span>{starsLabel}</span><span>{rateLabel}</span><span /></div>
+      {tiers.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">No tiers yet.</p>}
+      {tiers.map((t, i) => (
+        <div key={i} className={`${TIER_GRID} border-b py-2 last:border-b-0`}>
+          <Input className="h-9" type="number" value={t.minStars ?? t.minServices} onChange={(e) => onChange(i, 'minStars', e.target.value)} />
+          <Input className="h-9" type="number" step="0.01" value={t.rate} onChange={(e) => onChange(i, 'rate', e.target.value)} />
+          <Button size="sm" variant="ghost" className="h-9 px-0" aria-label="Remove tier" onClick={() => onRemove(i)}><Trash2 className="h-4 w-4 text-red-600" /></Button>
+        </div>
+      ))}
+    </Section>
+  )
+}
 
 export default function StaffIncentiveConfig() {
   const { user } = useSelector((state) => state.auth)
@@ -27,7 +72,7 @@ export default function StaffIncentiveConfig() {
     queryFn: () => branchService.getBranches({ active: true }),
   })
   const branches = useMemo(
-    () => branchesResp?.data?.data?.filter((b) => b.is_salon !== false) || [],
+    () => branchesResp?.data?.filter((b) => b.is_salon !== false) || [],
     [branchesResp]
   )
 
@@ -37,15 +82,15 @@ export default function StaffIncentiveConfig() {
     }
   }, [branches, selectedBranchId])
 
-  const { data: configResp, isLoading } = useQuery({
+  const { data: configResp, isLoading, isError } = useQuery({
     queryKey: ['incentive-config', selectedBranchId],
     queryFn: () => incentiveConfigService.getForBranch(selectedBranchId),
     enabled: !!selectedBranchId,
   })
 
   useEffect(() => {
-    if (configResp?.data?.data) {
-      const c = configResp.data.data
+    if (configResp?.data) {
+      const c = configResp.data
       setDraft({
         p1RevenueMultiplier: c.p1_revenue_multiplier,
         p1PayoutRate: c.p1_payout_rate,
@@ -69,7 +114,7 @@ export default function StaffIncentiveConfig() {
       queryClient.invalidateQueries({ queryKey: ['incentive-config', selectedBranchId] })
     },
     onError: (e) =>
-      toast.error(e?.response?.data?.message || 'Failed to update incentive config'),
+      toast.error(e?.response?.data?.error?.message || 'Failed to update incentive config'),
   })
 
   const resetMutation = useMutation({
@@ -79,7 +124,7 @@ export default function StaffIncentiveConfig() {
       queryClient.invalidateQueries({ queryKey: ['incentive-config', selectedBranchId] })
     },
     onError: (e) =>
-      toast.error(e?.response?.data?.message || 'Failed to reset incentive config'),
+      toast.error(e?.response?.data?.error?.message || 'Failed to reset incentive config'),
   })
 
   const updateDraft = (patch) => setDraft((d) => ({ ...d, ...patch }))
@@ -112,6 +157,10 @@ export default function StaffIncentiveConfig() {
     )
   }
 
+  if (isError) {
+    return <p className="py-8 text-center text-red-500">Could not load the incentive rules.</p>
+  }
+
   if (isLoading || !draft) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -120,227 +169,95 @@ export default function StaffIncentiveConfig() {
     )
   }
 
+  const row = (label, hint, key, step, onChange) => (
+    <Row label={label} hint={hint}>
+      <Input className="h-9 text-right" type="number" step={step} aria-label={label} value={draft[key]} onChange={onChange || ((e) => updateDraft({ [key]: num(e.target.value) }))} />
+    </Row>
+  )
+
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div>
-              <CardTitle>Staff Incentive Configuration</CardTitle>
-              <CardDescription>
-                Incentive Distribution Policy — target = salary × 0.95 × 5, star tiers,
-                and daily earnings bonus. Punctuality rewards are set on each shift.
-              </CardDescription>
-            </div>
-            <div className="flex items-center gap-2">
-              <Label className="text-sm">Branch</Label>
-              <SearchableSelect
-                options={branches.map((b) => ({ value: b.branch_id || b.id, label: b.name }))}
-                value={selectedBranchId}
-                onChange={setSelectedBranchId}
-                placeholder="Select branch"
-                triggerClassName="w-[220px]"
-              />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="flex items-center justify-between p-3 rounded border bg-gray-50">
-            <div>
-              <div className="font-medium">Incentive computation enabled</div>
-              <p className="text-xs text-gray-500">When off, all employees in this branch get ₹0 incentive.</p>
-            </div>
-            <Button
-              size="sm"
-              variant={draft.enabled ? 'default' : 'outline'}
-              onClick={() => updateDraft({ enabled: !draft.enabled })}
-            >
-              {draft.enabled ? 'Enabled' : 'Disabled'}
-            </Button>
-          </div>
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle>Staff incentive rules</CardTitle>
+      </CardHeader>
 
-          <section>
-            <h3 className="font-semibold mb-2">Monthly target</h3>
-            <p className="text-xs text-gray-500 mb-3">
-              Target = salary × salary multiplier × factor (default 0.95 × 5). When met,
-              bonus = target × achievement rate (default 10%).
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <Label>Salary multiplier</Label>
-                <Input
-                  type="number"
-                  step="0.0001"
-                  value={draft.targetSalaryMultiplier}
-                  onChange={(e) => updateDraft({ targetSalaryMultiplier: num(e.target.value) })}
-                />
-              </div>
-              <div>
-                <Label>Target factor</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={draft.targetFactor}
-                  onChange={(e) => updateDraft({ targetFactor: num(e.target.value), p1RevenueMultiplier: num(e.target.value) * (draft.targetSalaryMultiplier || 0.95) })}
-                />
-              </div>
-              <div>
-                <Label>Target achievement rate</Label>
-                <Input
-                  type="number"
-                  step="0.0001"
-                  value={draft.p1PayoutRate}
-                  onChange={(e) => updateDraft({ p1PayoutRate: num(e.target.value) })}
-                />
-              </div>
-            </div>
-          </section>
+      <div className="flex flex-wrap items-end justify-between gap-3 border-y bg-gray-50 px-6 py-3">
+        <div className="space-y-1">
+          <Label className="block text-xs text-gray-600">Branch</Label>
+          <SearchableSelect
+            options={branches.map((b) => ({ value: b.branch_id || b.id, label: b.name }))}
+            value={selectedBranchId}
+            onChange={setSelectedBranchId}
+            placeholder="Select branch"
+            triggerClassName="w-[300px] bg-white"
+          />
+        </div>
+        <label className="flex h-9 items-center gap-2 text-sm font-medium">
+          <input type="checkbox" className="h-4 w-4 rounded" checked={!!draft.enabled} onChange={() => updateDraft({ enabled: !draft.enabled })} />
+          Give incentives in this branch
+        </label>
+      </div>
 
-          <section>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold">Monthly star tiers (when target met)</h3>
-              <Button size="sm" variant="outline" onClick={() => addStarTier('p2Tiers')}>
-                <Plus className="h-3 w-3 mr-1" /> Add tier
-              </Button>
-            </div>
-            <p className="text-xs text-gray-500 mb-3">% of total monthly earnings. Highest qualifying tier wins.</p>
-            <div className="space-y-2">
-              {draft.p2Tiers.map((t, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <span className="text-sm text-gray-600 w-24">If ≥</span>
-                  <Input
-                    type="number"
-                    value={t.minStars ?? t.minServices}
-                    onChange={(e) => updateStarTier('p2Tiers', i, 'minStars', e.target.value)}
-                    className="w-28"
-                  />
-                  <span className="text-sm text-gray-600">stars →</span>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={t.rate}
-                    onChange={(e) => updateStarTier('p2Tiers', i, 'rate', e.target.value)}
-                    className="w-28"
-                  />
-                  <span className="text-sm text-gray-600">× earnings</span>
-                  <Button size="sm" variant="ghost" onClick={() => removeStarTier('p2Tiers', i)}>
-                    <Trash2 className="h-3 w-3 text-red-600" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </section>
+      <CardContent className="space-y-4 pt-4">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <Section title="Monthly target">
+            {row('Salary multiplier', 'Target = salary × this × factor', 'targetSalaryMultiplier', '0.0001')}
+            {row('Target factor', null, 'targetFactor', '0.01', (e) => updateDraft({ targetFactor: num(e.target.value), p1RevenueMultiplier: num(e.target.value) * (draft.targetSalaryMultiplier || 0.95) }))}
+            {row('Achievement rate', 'Bonus when met: 0.1 means 10%', 'p1PayoutRate', '0.0001')}
+          </Section>
 
-          <section>
-            <h3 className="font-semibold mb-2">Daily earnings bonus</h3>
-            <p className="text-xs text-gray-500 mb-3 flex items-start gap-1">
-              <Info className="h-3 w-3 mt-0.5 flex-shrink-0" />
-              Threshold = (effective salary × ratio) ÷ divisor. Effective salary = X if earnings ≥ 3X, else earnings.
-              Bonus = 5% of that day&apos;s earnings when above threshold.
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div>
-                <Label>Salary cap multiplier (3X)</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={draft.salaryCapMultiplier}
-                  onChange={(e) => updateDraft({ salaryCapMultiplier: num(e.target.value) })}
-                />
-              </div>
-              <div>
-                <Label>Daily threshold ratio</Label>
-                <Input
-                  type="number"
-                  step="0.0001"
-                  value={draft.p3DailyThresholdRatio}
-                  onChange={(e) => updateDraft({ p3DailyThresholdRatio: num(e.target.value) })}
-                />
-              </div>
-              <div>
-                <Label>Threshold divisor (days)</Label>
-                <Input
-                  type="number"
-                  value={draft.dailyThresholdDivisor}
-                  onChange={(e) => updateDraft({ dailyThresholdDivisor: num(e.target.value) })}
-                />
-              </div>
-              <div>
-                <Label>Daily earnings payout rate</Label>
-                <Input
-                  type="number"
-                  step="0.0001"
-                  value={draft.p3DailyBonus}
-                  onChange={(e) => updateDraft({ p3DailyBonus: num(e.target.value) })}
-                />
-              </div>
-            </div>
-          </section>
+          <Section title="Daily earnings bonus">
+            {row('Salary cap multiplier', null, 'salaryCapMultiplier', '0.01')}
+            {row('Daily threshold ratio', null, 'p3DailyThresholdRatio', '0.0001')}
+            {row('Threshold divisor', 'Days', 'dailyThresholdDivisor', '1')}
+            {row('Payout rate', 'Of that day\'s earnings: 0.05 means 5%', 'p3DailyBonus', '0.0001')}
+          </Section>
 
-          <section>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold">Daily star tiers</h3>
-              <Button size="sm" variant="outline" onClick={() => addStarTier('dailyStarTiers')}>
-                <Plus className="h-3 w-3 mr-1" /> Add tier
-              </Button>
-            </div>
-            <div className="space-y-2">
-              {draft.dailyStarTiers.map((t, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <span className="text-sm text-gray-600 w-24">If ≥</span>
-                  <Input
-                    type="number"
-                    value={t.minStars}
-                    onChange={(e) => updateStarTier('dailyStarTiers', i, 'minStars', e.target.value)}
-                    className="w-28"
-                  />
-                  <span className="text-sm text-gray-600">stars/day →</span>
-                  <Input
-                    type="number"
-                    step="0.01"
-                    value={t.rate}
-                    onChange={(e) => updateStarTier('dailyStarTiers', i, 'rate', e.target.value)}
-                    className="w-28"
-                  />
-                  <span className="text-sm text-gray-600">× day earnings</span>
-                  <Button size="sm" variant="ghost" onClick={() => removeStarTier('dailyStarTiers', i)}>
-                    <Trash2 className="h-3 w-3 text-red-600" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </section>
+          <Tiers
+            title="Monthly star tiers"
+            starsLabel="Stars at least"
+            rateLabel="× monthly earnings"
+            tiers={draft.p2Tiers}
+            onAdd={() => addStarTier('p2Tiers')}
+            onChange={(i, key, value) => updateStarTier('p2Tiers', i, key, value)}
+            onRemove={(i) => removeStarTier('p2Tiers', i)}
+          />
+          <Tiers
+            title="Daily star tiers"
+            starsLabel="Stars in a day at least"
+            rateLabel="× that day's earnings"
+            tiers={draft.dailyStarTiers}
+            onAdd={() => addStarTier('dailyStarTiers')}
+            onChange={(i, key, value) => updateStarTier('dailyStarTiers', i, key, value)}
+            onRemove={(i) => removeStarTier('dailyStarTiers', i)}
+          />
+        </div>
 
-          <div className="flex items-center justify-end gap-2 pt-4 border-t">
-            <Button
-              variant="outline"
-              onClick={async () => {
-                if (await confirmAction('Reset incentive config for this branch to defaults?')) {
-                  resetMutation.mutate()
-                }
-              }}
-              disabled={resetMutation.isPending}
-            >
-              <RotateCcw className="h-4 w-4 mr-1" /> Reset to defaults
-            </Button>
-            <Button
-              onClick={() => saveMutation.mutate({
-                ...draft,
-                p1RevenueMultiplier: (draft.targetSalaryMultiplier || 0.95) * (draft.targetFactor || 5),
-                dailyEarningsPayoutRate: draft.p3DailyBonus,
-              })}
-              disabled={saveMutation.isPending}
-            >
-              {saveMutation.isPending ? (
-                <Loader2 className="h-4 w-4 mr-1 animate-spin" />
-              ) : (
-                <Save className="h-4 w-4 mr-1" />
-              )}
-              Save changes
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+        <div className="flex items-center justify-end gap-2 border-t pt-4">
+          <Button
+            variant="outline"
+            onClick={async () => {
+              if (await confirmAction('Reset incentive config for this branch to defaults?')) {
+                resetMutation.mutate()
+              }
+            }}
+            disabled={resetMutation.isPending}
+          >
+            <RotateCcw className="mr-1 h-4 w-4" /> Reset to defaults
+          </Button>
+          <Button
+            onClick={() => saveMutation.mutate({
+              ...draft,
+              p1RevenueMultiplier: (draft.targetSalaryMultiplier || 0.95) * (draft.targetFactor || 5),
+              dailyEarningsPayoutRate: draft.p3DailyBonus,
+            })}
+            disabled={saveMutation.isPending}
+          >
+            {saveMutation.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Save className="mr-1 h-4 w-4" />}
+            Save changes
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   )
 }

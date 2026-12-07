@@ -10,6 +10,7 @@ import { attendanceService } from '@/services/attendance.service'
 import { shiftService } from '@/services/shift.service'
 import { reportsService } from '@/services/reports.service'
 import { Empty } from './ReportKit'
+import { clockHours } from '@/lib/attendanceGrid'
 
 export const KIND_LABEL = { present: 'Present', half_day: 'Half day', leave: 'On leave', absent: 'Absent', unmarked: 'Not marked' }
 export const KIND_TONE = {
@@ -203,7 +204,7 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
         <div className="rounded-lg border bg-muted/40 px-3 py-2 text-[13px]">
           Now: <KindBadge row={target} />
           {target.check_in && <span className="ml-2 text-muted-foreground">{hhmm(target.check_in)} to {hhmm(target.check_out) || '—'}</span>}
-          {target.hours > 0 && <p className="mt-1 text-[12px] text-muted-foreground">Worked {target.hours} h after breaks{target.break_minutes ? ` (${target.break_minutes} min break)` : ''}.</p>}
+          {target.hours > 0 && <p className="mt-1 text-[12px] text-muted-foreground">Worked {clockHours(target.hours)} h after breaks{target.break_minutes ? ` (${target.break_minutes} min break)` : ''}.</p>}
           {lastBill && (
             <p className="mt-1 text-[12px] text-muted-foreground">
               {lastBill.last_bill_at ? <>Last bill done at <span className="font-semibold text-foreground">{hhmm(lastBill.last_bill_at)}</span> · {lastBill.bills} bill{lastBill.bills === 1 ? '' : 's'} that day</> : 'No bills done by this person that day.'}
@@ -276,7 +277,7 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
               <Input id="md-extra" type="number" inputMode="decimal" min="0" max="12" step="0.25" placeholder="0" value={extra === '0' ? '' : extra} onChange={(e) => setExtra(e.target.value)} />
               <p className="mt-1 text-[11px] text-muted-foreground">
                 Makes this day's shift longer, so work up to the new end is not overtime.
-                {target.extend_hours > (target.manual_extend_hours || 0) ? ` The late rules already added ${Math.round((target.extend_hours - (target.manual_extend_hours || 0)) * 100) / 100} h.` : ''}
+                {target.extend_hours > (target.manual_extend_hours || 0) ? ` The late rules already added ${clockHours(target.extend_hours - (target.manual_extend_hours || 0))} h.` : ''}
                 {' '}Empty or 0 removes it.
               </p>
             </div>
@@ -355,8 +356,8 @@ export function DaysDrawer({ employeeId, name, kind, from, to, branchId, onClose
         footer={
           <div className="flex items-center justify-between text-[13px]">
             <span className="text-muted-foreground">{days.length} day{days.length === 1 ? '' : 's'}</span>
-            {kind === 'late' && <span className="font-medium">Late penalty ₹{sum('late_amount')} · {sum('late_hours')} h off · +{sum('penalty_hours')} h shift</span>}
-            {kind === 'overtime' && <span className="font-medium">Overtime {sum('overtime_hours')} h</span>}
+            {kind === 'late' && <span className="font-medium">Late penalty ₹{sum('late_amount')} · {clockHours(sum('late_hours'))} h off · +{clockHours(sum('penalty_hours'))} h shift</span>}
+            {kind === 'overtime' && <span className="font-medium">Overtime {clockHours(sum('overtime_hours'))} h</span>}
             {!['late', 'overtime'].includes(kind) && <span className="text-muted-foreground">Click a day to correct it</span>}
           </div>
         }
@@ -371,13 +372,13 @@ export function DaysDrawer({ employeeId, name, kind, from, to, branchId, onClose
                     <div>
                       <p className="text-[13px] font-medium">{longDate(d.date)}</p>
                       <p className="text-[12px] text-muted-foreground">
-                        {d.check_in ? `${hhmm(d.check_in)} to ${hhmm(d.check_out) || '—'} · ${d.hours} h` : 'No times'}
-                        {d.overtime_hours > 0 ? ` · OT ${d.overtime_hours} h` : ''}
+                        {d.check_in ? `${hhmm(d.check_in)} to ${hhmm(d.check_out) || '—'} · ${clockHours(d.hours)} h` : 'No times'}
+                        {d.overtime_hours > 0 ? ` · OT ${clockHours(d.overtime_hours)} h` : ''}
                         {d.late_amount > 0 ? ` · fine ₹${d.late_amount}` : ''}
-                        {d.late_hours > 0 ? ` · ${d.late_hours} h off` : ''}
+                        {d.late_hours > 0 ? ` · ${clockHours(d.late_hours)} h off` : ''}
                       </p>
-                      {(d.shift || d.planned_shift) && <p className="text-[12px] text-muted-foreground">Shift: {shiftLabel(d.shift || d.planned_shift)}{d.extend_hours > 0 ? ` (+${d.extend_hours} h)` : ''}</p>}
-                      {d.total_hours != null && <p className="text-[12px] text-muted-foreground">Shift {d.base_hours} h{d.penalty_hours > 0 ? ` + ${d.penalty_hours} h penalty = ${d.total_hours} h` : ', no penalty'}</p>}
+                      {(d.shift || d.planned_shift) && <p className="text-[12px] text-muted-foreground">Shift: {shiftLabel(d.shift || d.planned_shift)}{d.extend_hours > 0 ? ` (+${clockHours(d.extend_hours)} h)` : ''}</p>}
+                      {d.total_hours != null && <p className="text-[12px] text-muted-foreground">Shift {clockHours(d.base_hours)} h{d.penalty_hours > 0 ? ` + ${clockHours(d.penalty_hours)} h penalty = ${clockHours(d.total_hours)} h` : ', no penalty'}</p>}
                     </div>
                     <KindBadge row={d} />
                   </button>

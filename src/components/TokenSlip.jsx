@@ -6,7 +6,7 @@ import { serviceService } from '@/services/service.service'
 function maskPhone(phone) {
   if (!phone) return ''
   const p = String(phone).replace(/\s+/g, '')
-  if (p.length < 10) return p
+  if (p.length < 10 || p.includes('*')) return p // already hidden by the server
   return `${p.substring(0, 2)}***${p.substring(5, 7)}***`
 }
 

@@ -40,18 +40,18 @@ import {
   ArrowRight,
   Key,
   MapPin,
-  Coffee,
   Briefcase,
   History,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import IncentiveConfigModal from '@/components/modals/IncentiveConfigModal'
+import StaffIncentiveConfig from '@/components/StaffIncentiveConfig'
+import StaffIncentivesReport from '@/components/StaffIncentivesReport'
 import AttendanceApiKeysPanel from '@/components/settings/AttendanceApiKeysPanel'
 import GeofencePanel from '@/components/settings/GeofencePanel'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
 import RolesPanel from '@/components/settings/RolesPanel'
-import BreakQueuePanel from '@/components/settings/BreakQueuePanel'
 import EmployeeTypesPanel from '@/components/settings/EmployeeTypesPanel'
 import QueueBreakRecordsPanel from '@/components/settings/QueueBreakRecordsPanel'
 import { useUrlState } from '@/hooks/useUrlState'
@@ -256,6 +256,7 @@ function SettingsPage() {
 
   const [formData, setFormData] = useState({})
   const [employeesView, setEmployeesView] = useState('settings')
+  const [incentivesView, setIncentivesView] = useState('rules')
   const [hasChanges, setHasChanges] = useState(false)
   const [activeTab, setActiveTab] = useUrlState('tab', isOwner ? 'roles' : 'setup')
 
@@ -396,7 +397,7 @@ function SettingsPage() {
           <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
           <p className="text-gray-500">Manage your salon configuration</p>
         </div>
-        {!['roles', 'breaks-queue', 'queue-records'].includes(activeTab) && !(activeTab === 'employees' && employeesView === 'types') && (
+        {!['roles', 'queue-records', 'incentives'].includes(activeTab) && !(activeTab === 'employees' && employeesView === 'types') && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
@@ -461,10 +462,6 @@ function SettingsPage() {
           <TabsTrigger value="queue-records" className="flex items-center gap-2">
             <History className="h-4 w-4" />
             <span className="hidden sm:inline">Queue &amp; Breaks</span>
-          </TabsTrigger>
-          <TabsTrigger value="breaks-queue" className="flex items-center gap-2">
-            <Coffee className="h-4 w-4" />
-            <span className="hidden sm:inline">Break Types</span>
           </TabsTrigger>
           {canApiKeys && (
             <TabsTrigger value="attendance-api" className="flex items-center gap-2">
@@ -911,6 +908,22 @@ function SettingsPage() {
         {/* Incentives */}
         <TabsContent value="incentives">
           <div className="space-y-6">
+            <div className="inline-flex flex-wrap rounded-lg border bg-gray-100 p-1">
+              {[['rules', 'Staff incentive rules'], ['given', 'Staff incentives'], ['products', 'Product sale rules']].map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setIncentivesView(key)}
+                  className={`rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${incentivesView === key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {incentivesView === 'rules' && <StaffIncentiveConfig />}
+            {incentivesView === 'given' && <StaffIncentivesReport />}
+            {incentivesView === 'products' && (
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">
@@ -979,6 +992,7 @@ function SettingsPage() {
                 )}
               </CardContent>
             </Card>
+            )}
 
             <IncentiveConfigModal
               open={incentiveModalOpen}
@@ -990,10 +1004,6 @@ function SettingsPage() {
 
         <TabsContent value="queue-records">
           <QueueBreakRecordsPanel />
-        </TabsContent>
-
-        <TabsContent value="breaks-queue">
-          <BreakQueuePanel />
         </TabsContent>
 
         {canApiKeys && (

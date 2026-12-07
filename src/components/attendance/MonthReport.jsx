@@ -5,6 +5,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { cn } from '@/lib/utils'
 import { formatHours, formatDeduction, formatRupees } from '@/lib/attendanceDay'
 import { clamp } from '@/lib/roster'
+import { clockHours } from '@/lib/attendanceGrid'
 
 const CHIP = {
   present: { text: 'P', cls: 'bg-success/15 text-success' },
@@ -83,7 +84,7 @@ export default function MonthReport({ month, employees, attendance, search, onOp
       const list = [...recs.values()]
       const s = summarizeEmployee(list)
       const cells = days.map((d) => recs.get(dateOf(d))?.status || '')
-      return [emp.full_name, emp.employee_code, ...cells, s.present, s.half, s.leave, s.absent, s.hours.toFixed(2), s.lateDays, s.penalty.toFixed(2), s.fine.toFixed(2)]
+      return [emp.full_name, emp.employee_code, ...cells, s.present, s.half, s.leave, s.absent, clockHours(s.hours), s.lateDays, clockHours(s.penalty), s.fine.toFixed(2)]
     })
     const csv = [head, ...lines].map((row) => row.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
     const a = document.createElement('a')

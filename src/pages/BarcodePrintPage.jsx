@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Loader2, Printer, Search, ArrowLeft } from 'lucide-react'
+import { Loader2, Printer, Search, ArrowLeft, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -13,6 +13,8 @@ import { inventoryService } from '@/services/inventory.service'
 import { settingsService } from '@/services/settings.service'
 import { fuzzyMatch } from '@/lib/utils'
 import { SelectField } from '@/components/ui/select-field'
+import BarcodeWastagePanel from '@/components/inventory/BarcodeWastagePanel'
+import { useUrlState } from '@/hooks/useUrlState'
 
 const SIZE_OPTIONS = [
   { value: '50x25', label: '50 × 25 mm' },
@@ -25,12 +27,18 @@ function parseSize(value) {
   return { w: w || 50, h: h || 25 }
 }
 
+const VIEWS = [
+  { key: 'print', label: 'Print barcodes', icon: Printer },
+  { key: 'wastage', label: 'Wastage', icon: Trash2 },
+]
+
 export default function BarcodePrintPage() {
+  const [view, setView] = useUrlState('view', 'print')
   const [search, setSearch] = useState('')
   const [qtyById, setQtyById] = useState({})  // product_id → integer qty
   const [printing, setPrinting] = useState(false)
   const [sizeOverride, setSizeOverride] = useState(null)
-  const [uniquePerPiece, setUniquePerPiece] = useState(false)
+  const [uniquePerPiece, setUniquePerPiece] = useState(true)
 
   const { data: productsData, isLoading } = useQuery({
     queryKey: ['products', { for: 'barcode-print' }],
@@ -185,101 +193,118 @@ export default function BarcodePrintPage() {
             Set quantity for each product and click Print. Labels render at the configured size — change the global default in Settings.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="text-sm text-gray-500">
-            Active size:&nbsp;
-            <SelectField
-              value={activeSize}
-              onChange={(e) => setSizeOverride(e.target.value)}
-              className="h-8 px-2 border rounded-md text-sm"
-            >
-              {SIZE_OPTIONS.map((s) => (
-                <option key={s.value} value={s.value}>{s.label}</option>
-              ))}
-            </SelectField>
-            {sizeOverride && sizeOverride !== defaultSize && (
-              <button onClick={() => setSizeOverride(null)} className="ml-1 text-xs text-primary hover:underline">reset</button>
-            )}
+        {view !== 'wastage' && (
+          <div className="flex items-center gap-3">
+            <div className="text-sm text-gray-500">
+              Active size:&nbsp;
+              <SelectField
+                value={activeSize}
+                onChange={(e) => setSizeOverride(e.target.value)}
+                className="h-8 px-2 border rounded-md text-sm"
+              >
+                {SIZE_OPTIONS.map((s) => (
+                  <option key={s.value} value={s.value}>{s.label}</option>
+                ))}
+              </SelectField>
+              {sizeOverride && sizeOverride !== defaultSize && (
+                <button onClick={() => setSizeOverride(null)} className="ml-1 text-xs text-primary hover:underline">reset</button>
+              )}
+            </div>
+            <Button onClick={handlePrint} disabled={printing || totalLabels === 0}>
+              {printing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Printer className="h-4 w-4 mr-2" />}
+              Print {totalLabels > 0 ? `(${totalLabels})` : ''}
+            </Button>
           </div>
-          <Button onClick={handlePrint} disabled={printing || totalLabels === 0}>
-            {printing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Printer className="h-4 w-4 mr-2" />}
-            Print {totalLabels > 0 ? `(${totalLabels})` : ''}
-          </Button>
-        </div>
+        )}
       </div>
 
-      <Card>
-        <CardContent className="py-3 px-4 space-y-3">
-          <label className="flex items-start gap-2 text-sm cursor-pointer">
-            <input type="checkbox" className="mt-1" checked={uniquePerPiece} onChange={(e) => setUniquePerPiece(e.target.checked)} />
-            <span>
-              <span className="font-medium">Different barcode for every piece</span>
-              <span className="block text-xs text-gray-500">
-                Each printed label gets its own code (e.g. 20 pieces → 20 codes), so you can scan or type that exact piece when taking it in use. Every print creates new codes — print only what you will stick.
-              </span>
-            </span>
-          </label>
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input
-              placeholder="Search by product name, barcode, brand, or SKU..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-        </CardContent>
-      </Card>
+      <div className="inline-flex rounded-lg border bg-gray-100 p-1">
+        {VIEWS.map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setView(key)}
+            className={`flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${view === key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'}`}
+          >
+            <Icon className="h-4 w-4" />{label}
+          </button>
+        ))}
+      </div>
 
-      <Card>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+      {view === 'wastage' ? <BarcodeWastagePanel products={products} /> : (<>
+        <Card>
+          <CardContent className="py-3 px-4 space-y-3">
+            <label className="flex items-start gap-2 text-sm cursor-pointer">
+              <input type="checkbox" className="mt-1" checked={uniquePerPiece} onChange={(e) => setUniquePerPiece(e.target.checked)} />
+              <span>
+                <span className="font-medium">Different barcode for every piece</span>
+                <span className="block text-xs text-gray-500">
+                  Each printed label gets its own code (e.g. 20 pieces → 20 codes), so you can scan or type that exact piece when taking it in use. Every print creates new codes — print only what you will stick.
+                </span>
+              </span>
+            </label>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Input
+                placeholder="Search by product name, barcode, brand, or SKU..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
             </div>
-          ) : filtered.length === 0 ? (
-            <p className="text-center text-gray-500 py-12">No products match.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead>SKU</TableHead>
-                  <TableHead>Barcode</TableHead>
-                  <TableHead className="w-[120px] text-right">Qty</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((p) => (
-                  <TableRow key={p.product_id}>
-                    <TableCell>
-                      <div className="font-medium">{p.product_name}</div>
-                      <div className="text-xs text-gray-500">{p.brand || ''}</div>
-                    </TableCell>
-                    <TableCell className="text-sm text-gray-600">
-                      {p.parent_sku?.name || '—'}
-                    </TableCell>
-                    <TableCell className="font-mono text-sm">
-                      {p.barcode || <span className="text-rose-600">missing</span>}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Input
-                        type="number"
-                        min="0"
-                        value={qtyById[p.product_id] ?? ''}
-                        onChange={(e) => setQty(p.product_id, e.target.value)}
-                        placeholder="0"
-                        className="w-20 text-right ml-auto"
-                        disabled={!p.barcode}
-                      />
-                    </TableCell>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-0">
+            {isLoading ? (
+              <div className="flex justify-center py-12">
+                <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+              </div>
+            ) : filtered.length === 0 ? (
+              <p className="text-center text-gray-500 py-12">No products match.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead>SKU</TableHead>
+                    <TableHead>Barcode</TableHead>
+                    <TableHead className="w-[120px] text-right">Qty</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+                </TableHeader>
+                <TableBody>
+                  {filtered.map((p) => (
+                    <TableRow key={p.product_id}>
+                      <TableCell>
+                        <div className="font-medium">{p.product_name}</div>
+                        <div className="text-xs text-gray-500">{p.brand || ''}</div>
+                      </TableCell>
+                      <TableCell className="text-sm text-gray-600">
+                        {p.parent_sku?.name || '—'}
+                      </TableCell>
+                      <TableCell className="font-mono text-sm">
+                        {p.barcode || <span className="text-rose-600">missing</span>}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Input
+                          type="number"
+                          min="0"
+                          value={qtyById[p.product_id] ?? ''}
+                          onChange={(e) => setQty(p.product_id, e.target.value)}
+                          placeholder="0"
+                          className="w-20 text-right ml-auto"
+                          disabled={!p.barcode}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </>)}
     </div>
   )
 }

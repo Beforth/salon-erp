@@ -20,6 +20,8 @@ import { serviceService } from '@/services/service.service'
 import { fuzzyMatch, fuzzyScore } from '@/lib/utils'
 import { printTokenSlip } from '@/components/TokenSlip'
 import TokenQrCode from '@/components/TokenQrCode'
+import { PhoneSafeInput } from '@/components/ui/phone-safe-input'
+import { can } from '@/lib/permissions'
 
 function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithProp = null }) {
   const [groupWith, setGroupWith] = useState(null) // an earlier token of the family this one joins
@@ -31,6 +33,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
   const categories = categoriesData?.data || []
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
+  const hidePhones = !can(user, 'customers.full_phone')
   const effectiveBranchId = branchId || user?.branchId || null
 
   // Customer state — mirrors BillCreatePage pattern
@@ -323,14 +326,15 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
               <div className="relative" ref={customerBoxRef}>
                 <div className="relative">
                   <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
-                  <Input
+                  <PhoneSafeInput
+                    hide={hidePhones}
                     placeholder="Customer name, phone or ID..."
                     className="pl-8 pr-8"
                     value={customerSearch}
-                    onChange={(e) => {
-                      setCustomerSearch(e.target.value)
+                    onValueChange={(value) => {
+                      setCustomerSearch(value)
                       setShowCustomerDropdown(true)
-                      if (!e.target.value) setSelectedCustomer(null)
+                      if (!value) setSelectedCustomer(null)
                     }}
                     onFocus={() => setShowCustomerDropdown(true)}
                   />
@@ -403,10 +407,11 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <Label htmlFor="new_phone" className="text-xs">Phone</Label>
-                    <Input
+                    <PhoneSafeInput
+                      hide={hidePhones}
                       id="new_phone"
                       value={newCustomerPhone}
-                      onChange={(e) => setNewCustomerPhone(e.target.value)}
+                      onValueChange={setNewCustomerPhone}
                       placeholder="98765 43210"
                     />
                   </div>

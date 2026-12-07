@@ -6,6 +6,7 @@ import { reportsService } from '@/services/reports.service'
 import { Button } from '@/components/ui/button'
 import { Empty, Panel, ReportError, ReportLoading } from './ReportKit'
 import { MarkDayDrawer } from './AttendanceDrawers'
+import { clockHours } from '@/lib/attendanceGrid'
 
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -14,7 +15,7 @@ const monthTitle = (m) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-I
 /** What a day shows in the check-in / check-out rows. A worked day shows the times; leave and absent show a letter. */
 function cellText(day, which) {
   if (!day.kind) return ''
-  if (which === 'hours') return day.hours ? String(day.hours) : ''
+  if (which === 'hours') return day.hours ? clockHours(day.hours) : ''
   if (day.kind === 'absent') return which === 'in' ? 'A' : ''
   if (day.kind === 'leave') return which === 'in' ? 'L' : ''
   return which === 'in' ? day.in || '' : day.out || ''
@@ -61,7 +62,7 @@ const PersonBlock = memo(function PersonBlock({ p, weekdays, monthLabel }) {
       <div className="mb-1 flex flex-wrap items-baseline gap-x-4 text-sm">
         <span className="font-semibold">{p.name}</span>
         <span className="text-muted-foreground">Biometric id : {p.biometric_id || '—'}</span>
-        <span className="ml-auto text-xs text-muted-foreground">{p.days.reduce((n, d) => n + (d.hours || 0), 0).toFixed(1)} h · Present {p.present} · Absent {p.absent} · Leave {p.leave}</span>
+        <span className="ml-auto text-xs text-muted-foreground">{clockHours(p.days.reduce((n, d) => n + (d.hours || 0), 0))} h · Present {p.present} · Absent {p.absent} · Leave {p.leave}</span>
       </div>
       <div className="overflow-x-auto rounded-md border">
         <table className="w-full min-w-[1400px] table-fixed border-collapse text-center text-[11px]">

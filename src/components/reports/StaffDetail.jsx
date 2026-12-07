@@ -7,6 +7,7 @@ import { reportsService } from '@/services/reports.service'
 import { useState } from 'react'
 import { DonutChart, HorizontalBarChart, RevenueAreaChart, SimpleBarChart, SimplePieChart, TrendLineChart } from '@/components/charts'
 import { DataTable, Empty, ExportMenu, Kpi, Panel, ReportError, ReportLoading, compact, shortDate } from './ReportKit'
+import { clockHours } from '@/lib/attendanceGrid'
 
 function Seg({ value, onChange, options, label }) {
   return (
@@ -111,8 +112,8 @@ export default function StaffDetail({ employeeId, from, to, branchId, onBack }) 
         <Kpi label="Days present" value={a.present} />
         <Kpi label="Late days" value={a.late} />
         <Kpi label="Half days / absent" value={`${a.half_day} / ${a.absent}`} />
-        <Kpi label="Hours worked" value={a.hours} />
-        <Kpi label="Overtime hours" value={a.overtime_hours} />
+        <Kpi label="Hours worked" value={clockHours(a.hours)} />
+        <Kpi label="Overtime hours" value={clockHours(a.overtime_hours)} />
       </div>
 
       <BreakdownChart data={data} />
@@ -146,7 +147,7 @@ export default function StaffDetail({ employeeId, from, to, branchId, onBack }) 
                 { key: 'date', label: 'Day', render: (r) => dayLabel(r.date) },
                 { key: 'status', label: 'Status', sortValue: (r) => r.status || '', render: (r) => (r.status ? STATUS[r.status] || r.status : '—') },
                 { key: 'in_out', label: 'In – Out', sortValue: (r) => r.check_in || '', render: (r) => `${time(r.check_in)} – ${time(r.check_out)}` },
-                { key: 'hours', label: 'Hours', align: 'right', render: (r) => (r.hours ? r.hours : '—') },
+                { key: 'hours', label: 'Hours', align: 'right', render: (r) => (r.hours ? clockHours(r.hours) : '—') },
                 { key: 'services', label: 'Services', align: 'right' },
                 { key: 'revenue', label: 'Revenue', align: 'right', render: (r) => (r.revenue ? money(r.revenue) : '—') },
               ]}

@@ -100,12 +100,12 @@ function Line({ label, value, sign, strong }) {
 function PaySummary({ row, cycleDays }) {
   return (
     <Section title="Amount to give" hint={row.pay_basis === 'hours'
-      ? `Paid by the hour: ${formatCurrency(row.hourly_rate)} per hour (base salary / ${row.expected_hours} shift hours). ${row.pay_hours} hours earned of ${row.expected_hours}: hours worked minus ${row.penalty_hours || 0} penalty hours.${row.overtime_hours > 0 ? ` Another ${row.overtime_hours} hours were worked beyond the required hours: overtime, paid at the rate plus ${row.overtime_extra_percent}% extra.` : ''}`
+      ? `Paid by the hour: ${formatCurrency(row.hourly_rate)} per hour (base salary / ${clockHours(row.expected_hours)} shift hours). ${clockHours(row.pay_hours)} hours earned of ${clockHours(row.expected_hours)}: hours worked minus ${clockHours(row.penalty_hours)} penalty hours.${row.overtime_hours > 0 ? ` Another ${clockHours(row.overtime_hours)} hours were worked beyond the required hours: overtime, paid at the rate plus ${row.overtime_extra_percent}% extra.` : ''}`
       : `No shift hours to work from, so base salary is spread over ${cycleDays} days. ${row.cut_days ? `${row.cut_days} day${row.cut_days === 1 ? '' : 's'} are cut` : 'No days are cut'} for absence.`}>
       <div className="rounded-lg border px-4 py-2">
         <Line label="Base salary" value={row.base_salary || 0} />
         <Line label={row.pay_basis === 'hours' ? 'Cut for hours not earned' : 'Absence cut'} value={row.salary_cut} sign="-" />
-        {row.overtime_hours > 0 && <Line label={`Overtime pay (${row.overtime_hours} h at ${formatCurrency(row.hourly_rate * (1 + row.overtime_extra_percent / 100))} per hour)`} value={row.overtime_pay} sign="+" />}
+        {row.overtime_hours > 0 && <Line label={`Overtime pay (${clockHours(row.overtime_hours)} h at ${formatCurrency(row.hourly_rate * (1 + row.overtime_extra_percent / 100))} per hour)`} value={row.overtime_pay} sign="+" />}
         <Line label="Incentive" value={row.incentive_amount} sign="+" />
         <Line label="Punctuality reward" value={row.punctuality_amount} sign="+" />
         <Line label="Unpaid expenses owed" value={row.expenses_due} sign="+" />
@@ -122,6 +122,8 @@ const SHORT_KIND = { present: 'P', half_day: 'Half', leave: 'L', absent: 'A', un
 const total = (rows, key) => Math.round(rows.reduce((n, r) => n + (Number(r[key]) || 0), 0) * 100) / 100
 const arrivalOf = (r) => arrival(hhmm(r.check_in), (r.shift || r.planned_shift)?.start)
 const hoursCell = (value) => (value ? clockHours(value) : '')
+/** 151 → ["2 hr", "31 min"], 45 → ["45 min"]. */
+const hrMin = (mins) => [mins >= 60 && `${Math.floor(mins / 60)} hr`, mins % 60 > 0 && `${Math.round(mins % 60)} min`].filter(Boolean)
 const ARRIVAL = {
   early: { sign: '+', tone: 'text-emerald-700', label: 'Early by' },
   late: { sign: '-', tone: 'text-red-600', label: 'Late by' },
@@ -155,36 +157,37 @@ const DAY_ROWS = [
     ? <span title={r.check_out ? 'No punch-out: the system filled this time in' : 'No punch-out'} className={`rounded px-1 py-0.5 font-semibold ${MISSED_TONE}`}>{hhmm(r.check_out) || 'Missed'}</span>
     : hhmm(r.check_out))],
   ['System check out', (r) => r.system_check_out && <span title={r.missed_punch_out ? 'Missed punch-out: the last bill' : 'Left early: the check-out. Otherwise the later of the shift end and the last bill'}>{hhmm(r.system_check_out)}</span>],
-  ['Break (min)', (r) => r.break_minutes || ''],
+  ['Break', (r) => (r.break_minutes ? <span className="block leading-tight">{hrMin(r.break_minutes).map((part) => <span key={part} className="block whitespace-nowrap">{part}</span>)}</span> : '')],
   ['Last bill'],
   ['Overtime hrs', (r) => hoursCell(r.overtime_hours)],
   ['Late cut hrs', (r) => hoursCell(r.late_hours)],
   ['Penalty hrs', (r) => hoursCell(r.penalty_hours)],
   ['Late fine', (r) => r.late_amount ? <span className="text-red-600">{formatCurrency(r.late_amount)}</span> : ''],
   ['Short by', (r) => (r.short_by_minutes ? <span title="Hours worked are below the shift's hours" className="text-red-600">{clockHours(r.short_by_minutes / 60)}</span> : '')],
-  ['Short penalty', (r) => {
-    const parts = [
-      r.short_deduct_amount > 0 && `-${formatCurrency(r.short_deduct_amount)}`,
-      r.short_deduct_hours > 0 && `-${clockHours(r.short_deduct_hours)} h`,
-      r.short_extend_hours > 0 && `+${clockHours(r.short_extend_hours)} h`,
-    ].filter(Boolean)
-    return parts.length ? <span className="block leading-tight text-red-600">{parts.map((p) => <span key={p} className="block whitespace-nowrap">{p}</span>)}</span> : ''
-  }],
   ['Hours', (r) => hoursCell(r.hours)],
   ['Notes', (r) => r.notes && <span title={r.notes} className="block truncate px-1 text-[10px] text-muted-foreground">{r.notes}</span>],
 ]
+
+// What the sticky "Total" column shows for a row; rows not listed stay empty.
+const HOUR_TOTALS = { 'Overtime hrs': 'overtime_hours', 'Late cut hrs': 'late_hours', 'Penalty hrs': 'penalty_hours', Hours: 'hours' }
+function rowTotal(label, rows) {
+  if (HOUR_TOTALS[label]) return hoursCell(total(rows, HOUR_TOTALS[label]))
+  if (label !== 'Short by') return ''
+  const days = new Set(rows.filter((r) => r.short_by_minutes).map((r) => r.date)).size
+  return days ? <span className="text-red-600">{days} {days === 1 ? 'day' : 'days'}</span> : ''
+}
 
 function lateSummary({ changed, skipped, check, totals: { before, after } }) {
   const list = (dates) => dates.map(short).join(', ')
   return [
     `${changed.length} day(s) will change: ${list(changed.map((d) => d.date))}.`,
-    `Penalty hours (cuts pay): ${before.penalty_hours} → ${after.penalty_hours}.`,
+    `Penalty hours (cuts pay): ${clockHours(before.penalty_hours)} → ${clockHours(after.penalty_hours)}.`,
     `Late fine (cuts pay): ${formatCurrency(before.late_amount)} → ${formatCurrency(after.late_amount)}.`,
-    `Late cut hours (record only, pay unchanged): ${before.late_hours} → ${after.late_hours}.`,
+    `Late cut hours (record only, pay unchanged): ${clockHours(before.late_hours)} → ${clockHours(after.late_hours)}.`,
     `Hours counted (check-in to system check-out): ${clockHours(before.hours)} → ${clockHours(after.hours)}.`,
-    `Overtime hours: ${before.overtime_hours} → ${after.overtime_hours}.`,
+    `Overtime hours: ${clockHours(before.overtime_hours)} → ${clockHours(after.overtime_hours)}.`,
     `Shift completion fine (cuts pay): ${formatCurrency(before.short_amount)} → ${formatCurrency(after.short_amount)}.`,
-    `Shift completion hours (cut pay): ${before.short_hours} → ${after.short_hours}.`,
+    `Shift completion hours (cut pay): ${clockHours(before.short_hours)} → ${clockHours(after.short_hours)}.`,
     `Half days: ${before.half_day} → ${after.half_day}.`,
     check.length && `Over 3 hours late, maybe a missed punch: ${list(check)}. Cancel and fix those dates first if wrong.`,
     skipped.length && `Left as they are: ${skipped.map((d) => `${short(d.date)} (${d.reason})`).join(', ')}.`,
@@ -271,7 +274,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit }) {
         {clockHours(total(rows, 'hours'))} h · Overtime {clockHours(total(rows, 'overtime_hours'))} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h · Short fine {formatCurrency(total(rows, 'short_deduct_amount'))} · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days · Late fine {formatCurrency(total(rows, 'late_amount'))} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
       </p>
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full table-fixed border-collapse text-center text-[11px]" style={{ minWidth: 112 + columns.length * 52 }}>
+        <table className="w-full table-fixed border-collapse text-center text-[11px]" style={{ minWidth: 112 + 80 + columns.length * 52 }}>
           <thead>
             <tr className="border-b-2">
               <th className="sticky left-0 z-10 w-28 border-r-2 bg-card" />
@@ -286,13 +289,15 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit }) {
                   </th>
                 )
               })}
+              <th className="sticky right-0 z-10 w-20 bg-slate-100 py-1 font-semibold shadow-[inset_1px_0_0_0_#94a3b8]">Total</th>
             </tr>
           </thead>
           <tbody>
             {DAY_ROWS.map(([label, cell]) => (
-              <tr key={label} className="border-t">
-                <th className="sticky left-0 z-10 border-r-2 bg-card px-2 py-2 text-right text-xs font-normal">{label}</th>
-                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : billCell(c.date)}</td>)}
+              <tr key={label} className="group border-t">
+                <th className="sticky left-0 z-10 border-r-2 bg-card px-2 py-2 text-right text-xs font-normal group-hover:bg-blue-100 group-hover:font-semibold">{label}</th>
+                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums group-hover:bg-blue-100 ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : billCell(c.date)}</td>)}
+                <td className="sticky right-0 z-10 bg-slate-100 py-2 text-xs font-semibold tabular-nums group-hover:bg-blue-100 shadow-[inset_1px_0_0_0_#94a3b8]">{rowTotal(label, rows)}</td>
               </tr>
             ))}
           </tbody>
