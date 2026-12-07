@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
+import { clockHours } from '@/lib/attendanceGrid'
 
 const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const KIND = { present: 'Present', half_day: 'Half day', leave: 'Leave', absent: 'Absent', unmarked: '—' }
@@ -81,7 +82,7 @@ export default function EmployeeOverviewDialog({ open, onOpenChange, employeeId,
                   <Stat label="Present" value={a.present} sub={a.late ? `${a.late} late` : null} />
                   <Stat label="Half day" value={a.half_day} />
                   <Stat label="Leave / absent" value={`${a.leave} / ${a.absent}`} />
-                  <Stat label="Hours" value={a.hours} sub={`planned ${a.planned_hours}`} />
+                  <Stat label="Hours" value={clockHours(a.hours)} sub={`planned ${clockHours(a.planned_hours)}`} />
                 </div>
               ) : <p className="text-sm text-muted-foreground">No attendance this month.</p>}
               {data?.days?.length > 0 && (
@@ -97,7 +98,7 @@ export default function EmployeeOverviewDialog({ open, onOpenChange, employeeId,
                           <td className="px-3 py-1.5 text-xs text-muted-foreground">{d.shift ? `${d.shift} ${d.shift_time}` : '—'}</td>
                           <td className={cn('px-3 py-1.5', d.late && 'text-warning')}>{hhmm(d.check_in)}</td>
                           <td className="px-3 py-1.5">{hhmm(d.check_out)}</td>
-                          <td className="px-3 py-1.5 text-right">{d.hours || '—'}</td>
+                          <td className="px-3 py-1.5 text-right">{d.hours ? clockHours(d.hours) : '—'}</td>
                           <td className={cn('px-3 py-1.5 font-medium', KIND_CLS[d.kind])}>{KIND[d.kind] || d.kind}{d.late && ' · late'}</td>
                         </tr>
                       ))}
@@ -110,15 +111,15 @@ export default function EmployeeOverviewDialog({ open, onOpenChange, employeeId,
             <TabsContent value="fines" className="space-y-3">
               <div className="grid grid-cols-3 gap-2">
                 <Stat label="Late fines" value={money(fines?.total_amount)} tone={fines?.total_amount > 0 ? 'text-destructive' : undefined} />
-                <Stat label="Late hours cut" value={fines?.total_hours || 0} />
-                <Stat label="Penalty hours" value={fines?.penalty_hours || 0} />
+                <Stat label="Late hours cut" value={clockHours(fines?.total_hours)} />
+                <Stat label="Penalty hours" value={clockHours(fines?.penalty_hours)} />
               </div>
               {fines?.days?.length ? (
                 <div className="rounded-lg border">
                   {fines.days.map((f) => (
                     <div key={f.date} className="flex items-center justify-between gap-3 border-b px-3 py-1.5 text-sm last:border-b-0">
                       <span>{dayLabel(f.date)} <span className="text-xs text-muted-foreground">{f.shift} · in {hhmm(f.check_in)}</span></span>
-                      <span className="text-xs">{f.late_hours ? `${f.late_hours}h` : ''}{f.late_hours && f.late_amount ? ' · ' : ''}{f.late_amount ? money(f.late_amount) : ''}</span>
+                      <span className="text-xs">{f.late_hours ? `${clockHours(f.late_hours)} h` : ''}{f.late_hours && f.late_amount ? ' · ' : ''}{f.late_amount ? money(f.late_amount) : ''}</span>
                     </div>
                   ))}
                 </div>
@@ -129,7 +130,7 @@ export default function EmployeeOverviewDialog({ open, onOpenChange, employeeId,
               <TabsContent value="salary" className="space-y-3">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <Stat label="Monthly salary" value={salary.base_salary == null ? 'Not set' : money(salary.base_salary)} />
-                  <Stat label="Shift hours" value={salary.planned_hours} sub="this month" />
+                  <Stat label="Shift hours" value={clockHours(salary.planned_hours)} sub="this month" />
                   <Stat label="Hourly rate" value={salary.hourly_rate == null ? '—' : money(salary.hourly_rate)} sub="salary ÷ shift hours" />
                   <Stat label="Overtime extra" value={salary.overtime_extra_percent == null ? '—' : `${salary.overtime_extra_percent}%`} sub="payroll default" />
                 </div>

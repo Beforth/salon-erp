@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Pager, usePaged } from '@/components/ui/pager'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
+import { clockHours } from '@/lib/attendanceGrid'
 
 const fmt = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '-')
 const STATUS = { draft: 'bg-secondary text-muted-foreground', calculated: 'bg-amber-100 text-amber-700', approved: 'bg-sky-100 text-sky-700', paid: 'bg-emerald-100 text-emerald-700' }
@@ -159,10 +160,10 @@ export default function PayrollCycleDetailPage() {
                     <TableCell className="text-right tabular-nums">{e.leave}</TableCell>
                     <TableCell className="text-right tabular-nums">{e.absent}</TableCell>
                     <TableCell className="text-right tabular-nums">{e.late}</TableCell>
-                    <TableCell className="text-right tabular-nums">{e.total_hours}</TableCell>
-                    <TableCell className="text-right tabular-nums">{e.penalty_hours || '-'}</TableCell>
+                    <TableCell className="text-right tabular-nums">{clockHours(e.total_hours)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{e.penalty_hours ? clockHours(e.penalty_hours) : '-'}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums" title={e.pay_basis === 'hours' ? `Rate ${formatCurrency(e.hourly_rate)} per hour` : 'No shift hours, paid by the day'}>
-                      {e.pay_hours != null ? <>{e.pay_hours}<span className="block text-[11px] text-muted-foreground">of {e.expected_hours}</span>{e.overtime_hours > 0 && <span className="block text-[11px] font-medium text-emerald-700">+{e.overtime_hours} overtime</span>}</> : '-'}
+                      {e.pay_hours != null ? <>{clockHours(e.pay_hours)}<span className="block text-[11px] text-muted-foreground">of {clockHours(e.expected_hours)}</span>{e.overtime_hours > 0 && <span className="block text-[11px] font-medium text-emerald-700">+{clockHours(e.overtime_hours)} overtime</span>}</> : '-'}
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-emerald-700">{e.incentive_amount ? formatCurrency(e.incentive_amount) : '-'}</TableCell>
                     <TableCell className="text-right tabular-nums text-emerald-700">{e.punctuality_amount ? formatCurrency(e.punctuality_amount) : '-'}</TableCell>

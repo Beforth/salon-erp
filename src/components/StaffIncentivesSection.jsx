@@ -1,4 +1,4 @@
-import { useState, useMemo, Fragment } from 'react'
+import { useState, useEffect, useMemo, Fragment } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
@@ -18,10 +18,13 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import { SearchableSelect } from '@/components/ui/searchable-select'
+import { SelectField } from '@/components/ui/select-field'
 import { formatCurrency } from '@/lib/utils'
 import { branchService } from '@/services/branch.service'
 import { employeeIncentiveService } from '@/services/employeeIncentive.service'
 import { confirmAction } from '@/lib/dialogs'
+
+const PAGE_SIZES = [10, 25, 30]
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => ({
   value: i + 1,
@@ -76,6 +79,8 @@ export default function StaffIncentivesSection({
   const [internalMonth, setInternalMonth] = useState(today.getMonth() + 1)
   const [internalBranchId, setInternalBranchId] = useState('')
   const [expanded, setExpanded] = useState({})
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
 
   const year = embedded ? controlledYear : internalYear
   const month = embedded ? controlledMonth : internalMonth
@@ -93,7 +98,7 @@ export default function StaffIncentivesSection({
     [year, month, branchId]
   )
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey,
     queryFn: () =>
       employeeIncentiveService.list({
@@ -110,44 +115,45 @@ export default function StaffIncentivesSection({
     return allRows.filter((r) => r.employee_id === employeeId)
   }, [allRows, employeeId])
 
+  useEffect(() => { setPage(1) }, [year, month, branchId, employeeId])
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize))
+  const currentPage = Math.min(page, pages)
+  const pageRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+
+  const scope = { ...(branchId ? { branchId } : {}), ...(employeeId ? { employeeIds: [employeeId] } : {}) }
+
   const lockMutation = useMutation({
     mutationFn: () =>
       employeeIncentiveService.lock({ year, month, ...(branchId ? { branchId } : {}) }),
     onSuccess: (resp) => {
-      toast.success(`Locked ${resp?.data?.results?.length || 0} employee(s) for ${month}/${year}`)
+      toast.success(`Amounts finalised for ${monthLabel(year, month)}`)
       queryClient.invalidateQueries({ queryKey })
     },
-    onError: (e) => toast.error(e?.response?.data?.message || 'Failed to lock month'),
+    onError: (e) => toast.error(e?.response?.data?.message || 'Could not finalise the amounts'),
   })
 
   const recomputeMutation = useMutation({
-    mutationFn: (employeeIds) =>
-      employeeIncentiveService.recompute({ year, month, employeeIds }),
+    mutationFn: () => employeeIncentiveService.recompute({ year, month, ...scope }),
     onSuccess: () => {
-      toast.success('Recomputed')
+      toast.success('Amounts recalculated')
       queryClient.invalidateQueries({ queryKey })
     },
-    onError: (e) => toast.error(e?.response?.data?.message || 'Failed to recompute'),
+    onError: (e) => toast.error(e?.response?.data?.message || 'Could not recalculate'),
   })
 
   const disburseMutation = useMutation({
-    mutationFn: (employeeIds) =>
-      employeeIncentiveService.disburse({
-        year,
-        month,
-        ...(employeeIds ? { employeeIds } : {}),
-      }),
+    mutationFn: () => employeeIncentiveService.disburse({ year, month, ...scope }),
     onSuccess: (resp) => {
       const results = resp?.data?.results || []
       const ok = results.filter((r) => r.status === 'disbursed').length
       const skipped = results.length - ok
       toast.success(
-        `Disbursed ${ok} expense row(s)${skipped ? ` (${skipped} skipped)` : ''}`
+        `Paid ${ok} employee(s)${skipped ? ` (${skipped} with nothing to pay were skipped)` : ''}`
       )
       queryClient.invalidateQueries({ queryKey })
       queryClient.invalidateQueries({ queryKey: ['expenses'] })
     },
-    onError: (e) => toast.error(e?.response?.data?.message || 'Failed to disburse'),
+    onError: (e) => toast.error(e?.response?.data?.message || 'Could not record the payment'),
   })
 
   const totals = useMemo(() => {
@@ -172,12 +178,21 @@ export default function StaffIncentivesSection({
     return { revenue, stars, target, monthlyStar, daily, punctuality, female, total }
   }, [rows])
 
-  const anyLocked = rows.some((r) => r.locked_at)
+
   const allLocked = rows.length > 0 && rows.every((r) => r.locked_at)
+  const toPay = rows.filter((r) => r.locked_at && !r.disbursed_at && Number(r.total_incentive || 0) > 0)
+  const toPayAmount = toPay.reduce((sum, r) => sum + Number(r.total_incentive || 0), 0)
+  const canRecalculate = rows.some((r) => r.locked_at && !r.disbursed_at)
+  const where = branchId ? 'the selected branch' : 'all branches'
+  // One line telling the owner what to do next.
+  const nextStep = rows.length === 0 ? null
+    : !allLocked ? 'These amounts are estimates and can still change. Finalise them first, then you can pay.'
+      : toPay.length ? `Amounts are finalised. ${toPay.length} employee(s) still to be paid: ${formatCurrency(toPayAmount)}.`
+        : 'Amounts are finalised and there is nothing left to pay.'
 
   const defaultDescription = embedded
     ? `Full calendar month ${monthLabel(year, month)} (based on the filter end date). Service stars and earnings in this table are for the entire month, not just the selected date range.`
-    : 'Per-employee monthly incentive computed from bills, attendance, and the branch incentive config. Live by default; lock the month to freeze numbers for payroll.'
+    : 'Per-employee monthly incentive computed from bills, attendance, and the branch incentive config. Amounts are estimates until you finalise the month.'
 
   return (
     <Card id={id}>
@@ -272,59 +287,50 @@ export default function StaffIncentivesSection({
           </div>
         </div>
 
-        {showOwnerActions && (
-          <div className="flex items-center gap-2 flex-wrap mb-3">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => refetch()}
-              disabled={isLoading}
-            >
-              <RefreshCw className="h-3 w-3 mr-1" /> Refresh live
-            </Button>
-            <Button
-              size="sm"
-              onClick={async () => {
-                if (await confirmAction(`Lock ${month}/${year} for payroll? Subsequent edits to bills won't change the locked numbers.`)) {
-                  lockMutation.mutate()
-                }
-              }}
-              disabled={lockMutation.isPending}
-            >
-              <Lock className="h-3 w-3 mr-1" />
-              {anyLocked ? 'Re-lock month' : 'Lock month for payroll'}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={async () => {
-                if (await confirmAction(`Recompute all locked snapshots for ${month}/${year}? Disbursed rows are skipped.`)) {
-                  recomputeMutation.mutate(undefined)
-                }
-              }}
-              disabled={!anyLocked || recomputeMutation.isPending}
-            >
-              <RefreshCw className="h-3 w-3 mr-1" /> Recompute snapshot
-            </Button>
-            <Button
-              size="sm"
-              onClick={async () => {
-                if (await confirmAction(`Create Expense rows for all undisbursed locked employees in ${month}/${year}?`)) {
-                  disburseMutation.mutate(undefined)
-                }
-              }}
-              disabled={!allLocked || disburseMutation.isPending}
-            >
-              <Wallet className="h-3 w-3 mr-1" /> Disburse all
-            </Button>
-          </div>
-        )}
-
-        {!allLocked && rows.length > 0 && (
-          <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2 mb-3 flex items-start gap-2">
-            <AlertCircle className="h-3 w-3 mt-0.5 flex-shrink-0" />
-            Numbers below are <strong>projected</strong> (live). Lock the month to freeze
-            them before disbursing.
+        {showOwnerActions && rows.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-gray-50 p-3">
+            <p className="text-sm text-gray-700">{nextStep}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              {canRecalculate && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  title="Use this after correcting a bill or attendance for this month"
+                  onClick={async () => {
+                    if (await confirmAction(`Recalculate the finalised amounts for ${monthLabel(year, month)} (${where})? People already paid are not changed.`)) {
+                      recomputeMutation.mutate()
+                    }
+                  }}
+                  disabled={recomputeMutation.isPending}
+                >
+                  <RefreshCw className="mr-1 h-3 w-3" /> Recalculate
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant={allLocked ? 'outline' : 'default'}
+                onClick={async () => {
+                  if (await confirmAction(`Finalise the incentive amounts for ${monthLabel(year, month)} (${where})? Later changes to bills will not change them.`)) {
+                    lockMutation.mutate()
+                  }
+                }}
+                disabled={allLocked || lockMutation.isPending}
+              >
+                <Lock className="mr-1 h-3 w-3" />
+                {allLocked ? 'Amounts finalised' : '1. Finalise amounts'}
+              </Button>
+              <Button
+                size="sm"
+                onClick={async () => {
+                  if (await confirmAction(`Record ${formatCurrency(toPayAmount)} as paid in cash to ${toPay.length} employee(s) for ${monthLabel(year, month)}? This adds expense entries and cannot be undone here.`)) {
+                    disburseMutation.mutate()
+                  }
+                }}
+                disabled={!allLocked || toPay.length === 0 || disburseMutation.isPending}
+              >
+                <Wallet className="mr-1 h-3 w-3" /> 2. Mark as paid
+              </Button>
+            </div>
           </div>
         )}
 
@@ -353,11 +359,11 @@ export default function StaffIncentivesSection({
                   <TableHead className="text-right">Performance</TableHead>
                   <TableHead className="text-right">Attendance</TableHead>
                   <TableHead className="text-right">Total</TableHead>
-                  <TableHead>Payroll</TableHead>
+                  <TableHead>Payment</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((r) => {
+                {pageRows.map((r) => {
                   const open = !!expanded[r.employee_id]
                   const lab = priorityLabel(r.priority_applied, r.target_met)
                   const attendanceBonus = Number(r.punctuality_amount || 0) + Number(r.female_incentive || 0)
@@ -392,11 +398,11 @@ export default function StaffIncentivesSection({
                         </TableCell>
                         <TableCell>
                           {r.disbursed_at ? (
-                            <Badge variant="default">Disbursed</Badge>
+                            <Badge variant="default">Paid</Badge>
                           ) : r.locked_at ? (
-                            <Badge variant="secondary">Locked</Badge>
+                            <Badge variant="secondary">Finalised</Badge>
                           ) : (
-                            <Badge variant="outline">Live</Badge>
+                            <Badge variant="outline">Estimate</Badge>
                           )}
                         </TableCell>
                       </TableRow>
@@ -497,6 +503,24 @@ export default function StaffIncentivesSection({
                 })}
               </TableBody>
             </Table>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t p-3 text-sm">
+              <div className="flex items-center gap-2 text-gray-500">
+                <span>Records per page</span>
+                <SelectField
+                  className="h-8 w-20 rounded-md border bg-white px-2 text-xs"
+                  aria-label="Records per page"
+                  value={String(pageSize)}
+                  onChange={(e) => { setPageSize(Number(e.target.value)); setPage(1) }}
+                >
+                  {PAGE_SIZES.map((n) => <option key={n} value={String(n)}>{n}</option>)}
+                </SelectField>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-gray-500">Page {currentPage} of {pages} ({rows.length} employees)</span>
+                <Button size="sm" variant="outline" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+                <Button size="sm" variant="outline" disabled={currentPage >= pages} onClick={() => setPage(currentPage + 1)}>Next</Button>
+              </div>
+            </div>
           </div>
         )}
       </CardContent>

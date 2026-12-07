@@ -101,20 +101,34 @@ export default function TakeInUseModal({
     },
   })
 
-  const lookupUnit = async () => {
-    const code = form.unit_barcode.trim()
+  const lookupUnit = async (value = form.unit_barcode) => {
+    const code = value.trim()
     setUnitInfo(null); setUnitError('')
     if (!code) return
     try {
       const res = await inventoryService.getProductUnit(code)
       const u = res?.data || res
-      if (u.status !== 'available') { setUnitError('This piece was already taken in use'); return }
+      if (u.status !== 'available') {
+        setUnitError(u.status === 'wasted' ? 'This barcode was recorded as wastage and cannot be used' : 'This piece was already taken in use')
+        return
+      }
       setUnitInfo(u)
       setForm((f) => ({ ...f, product_id: u.product_id, unit_barcode: u.barcode }))
     } catch (e) {
       setUnitError(e.response?.data?.error?.message || 'Barcode not found')
     }
   }
+
+  // A complete piece code (ends like -0007) is looked up by itself: no need to press Enter or leave the box.
+  useEffect(() => {
+    const code = form.unit_barcode.trim()
+    if (!open || unitInfo || !/-\d{4,}$/.test(code)) return undefined
+    const timer = setTimeout(() => lookupUnit(code), 300)
+    return () => clearTimeout(timer)
+  }, [open, form.unit_barcode]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The scanned piece's product has no "usage per piece", so it is not in the list of products that can be opened.
+  const needsUsage = !!unitInfo && !!form.branch_id && !loadingProducts && form.product_id === unitInfo.product_id && !selectedProduct
 
   const handleClose = (nextOpen) => {
     if (!nextOpen) {
@@ -202,7 +216,9 @@ export default function TakeInUseModal({
                   value={form.unit_barcode}
                   onChange={(e) => { setForm({ ...form, unit_barcode: e.target.value }); setUnitInfo(null); setUnitError('') }}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); lookupUnit() } }}
-                  onBlur={lookupUnit}
+                  onBlur={() => lookupUnit()}
+                  // Check a pasted code at once; the box holds it only after the paste has happened.
+                  onPaste={(e) => { const box = e.currentTarget; setTimeout(() => lookupUnit(box.value), 0) }}
                   placeholder="e.g. 8901234567890-0007"
                   className="font-mono"
                 />
@@ -229,10 +245,14 @@ export default function TakeInUseModal({
                 ) : (
                   <>
                     <SearchableSelect
-                      options={usableProducts.map(p => {
-                        const avail = p.branch_available_stock ?? 0
-                        return { value: p.product_id, label: `${p.product_name}${usageLabel(p)} — ${branchStockLabel(avail)} at branch` }
-                      })}
+                      options={[
+                        ...usableProducts.map(p => {
+                          const avail = p.branch_available_stock ?? 0
+                          return { value: p.product_id, label: `${p.product_name}${usageLabel(p)} — ${branchStockLabel(avail)} at branch` }
+                        }),
+                        // Still show what was scanned.
+                        ...(needsUsage ? [{ value: unitInfo.product_id, label: unitInfo.product_name }] : []),
+                      ]}
                       value={form.product_id}
                       onChange={(v) => setForm({ ...form, product_id: v })}
                       placeholder="Select product"
@@ -249,6 +269,11 @@ export default function TakeInUseModal({
                           {branchStockLabel(selectedAvailable)} available
                         </Badge>
                       </div>
+                    )}
+                    {needsUsage && (
+                      <p role="alert" className="text-xs text-amber-700">
+                        {unitInfo.product_name} has no usage per piece set, so it cannot be taken in use yet. Edit the product and add the usage amount and unit (for example 250 g per piece).
+                      </p>
                     )}
                     {!canTakeInUse && selectedProduct && (
                       <p className="text-xs text-amber-700">
