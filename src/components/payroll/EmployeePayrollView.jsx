@@ -172,6 +172,10 @@ const DAY_ROWS = [
 const HOUR_TOTALS = { 'Overtime hrs': 'overtime_hours', 'Late cut hrs': 'late_hours', 'Penalty hrs': 'penalty_hours', Hours: 'hours' }
 function rowTotal(label, rows) {
   if (HOUR_TOTALS[label]) return hoursCell(total(rows, HOUR_TOTALS[label]))
+  if (label === 'Break') {
+    const mins = total(rows, 'break_minutes')
+    return mins ? <span className="block leading-tight">{hrMin(mins).map((part) => <span key={part} className="block whitespace-nowrap">{part}</span>)}</span> : ''
+  }
   if (label !== 'Short by') return ''
   const days = new Set(rows.filter((r) => r.short_by_minutes).map((r) => r.date)).size
   return days ? <span className="text-red-600">{days} {days === 1 ? 'day' : 'days'}</span> : ''
@@ -192,6 +196,39 @@ function lateSummary({ changed, skipped, check, totals: { before, after } }) {
     check.length && `Over 3 hours late, maybe a missed punch: ${list(check)}. Cancel and fix those dates first if wrong.`,
     skipped.length && `Left as they are: ${skipped.map((d) => `${short(d.date)} (${d.reason})`).join(', ')}.`,
   ].filter(Boolean).join('\n')
+}
+
+/** Default hours a day and days counted for this cycle; required = hours x days. Shown against the hours worked, pay does not use it. */
+function WorkingHours({ employeeId, data, worked, onSaved }) {
+  const [hours, setHours] = useState('')
+  useEffect(() => { setHours(data.default_working_hours ?? '') }, [data.default_working_hours])
+  const h = hours === '' ? null : Number(hours)
+  const save = useMutation({
+    mutationFn: () => {
+      if (h != null && !(h > 0 && h <= 24)) throw new Error('Hours a day must be between 0 and 24.')
+      return payrollService.saveWorkingHours(data.cycle.id, employeeId, { default_working_hours: h })
+    },
+    onSuccess: () => { toast.success('Working hours saved'); onSaved() },
+    onError: (e) => toast.error(errText(e)),
+  })
+  const days = data.counted_days
+  const required = h != null ? Math.round(h * days * 100) / 100 : null
+  const left = required != null ? Math.round((required - worked) * 100) / 100 : null
+  return (
+    <Section title="Working hours to complete" hint={`Hours a day is kept on the staff record. Days are the cycle's ${days} days. Required hours = hours a day x days.`}>
+      <div className="flex flex-wrap items-end gap-3 rounded-lg border px-4 py-3">
+        <label className="text-xs">Hours a day
+          <Input type="number" min="0" max="24" step="0.25" className="mt-1 h-8 w-28" value={hours} onChange={(e) => setHours(e.target.value)} />
+        </label>
+        <Button type="button" size="sm" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+        <div className="ml-auto grid grid-cols-3 gap-2">
+          <Mini label={`Required (${days} days)`} value={required == null ? '—' : clockHours(required)} />
+          <Mini label="Worked" value={clockHours(worked)} />
+          <Mini label={left != null && left < 0 ? 'Extra' : 'Short by'} value={left == null ? '—' : clockHours(Math.abs(left))} tone={left != null && left > 0 ? 'text-red-600' : ''} />
+        </div>
+      </div>
+    </Section>
+  )
 }
 
 /** Previews what the shift late rules give for this cycle, and saves it only after a yes. */
@@ -350,6 +387,7 @@ export default function EmployeePayrollView() {
           : error ? <p role="alert" className="py-10 text-center text-sm text-destructive">{errText(error)}</p> : (
           <div className="space-y-6">
             {row && <PaySummary row={row} cycleDays={cycleDays} />}
+            <WorkingHours employeeId={employeeId} data={data} worked={total(rows, 'hours')} onSaved={() => { refresh(); qc.invalidateQueries({ queryKey: ['staff'] }) }} />
             <Section title="Attendance, day by day" hint={locked ? 'This cycle is paid, so attendance cannot be changed here.' : 'Shift, and when the person actually came and went. Click any date to change it.'}>
               {!locked && (
                 <div className="flex flex-wrap justify-end gap-2">

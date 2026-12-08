@@ -133,8 +133,10 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
     },
     onError: (e) => toast.error(e?.response?.data?.error?.message || e?.response?.data?.message || 'Could not create the shift'),
   })
-  const [checkIn, setCheckIn] = useState(hhmm(target.check_in))
-  const [checkOut, setCheckOut] = useState(hhmm(target.check_out))
+  const startIn = hhmm(target.check_in)
+  const startOut = hhmm(target.check_out)
+  const [checkIn, setCheckIn] = useState(startIn)
+  const [checkOut, setCheckOut] = useState(startOut)
   // A check-out earlier on the clock than the check-in happened after midnight: it stays on this day's row.
   const nextDay = Boolean(checkIn && checkOut && checkOut < checkIn)
   const [reason, setReason] = useState('')
@@ -172,7 +174,12 @@ export function MarkDayDrawer({ target, onClose, onSaved }) {
         ...(shiftChanged ? { shift_id: shiftId || null } : {}),
         ...(choice === 'present' && Number(extra || 0) !== Number(currentExtra) ? { extend_hours: Number(extra || 0) } : {}),
         ...(choice === 'present' && breaksTouched && breaks ? { breaks: breaks.filter((b) => b.start && b.end).map((b) => breakStamp(target.date, checkIn, b)) } : {}),
-        ...(choice === 'present' ? { check_in: checkIn ? `${target.date}T${checkIn}` : undefined, check_out: checkOut ? `${nextDay ? nextDate(target.date) : target.date}T${checkOut}` : undefined } : {}),
+        // Only a time that was changed is sent. A check-out the system filled in (a missed punch-out) must not
+        // turn into a real punch just because something else was saved; it keeps following the last bill rule.
+        ...(choice === 'present' ? {
+          check_in: checkIn && checkIn !== startIn ? `${target.date}T${checkIn}` : undefined,
+          check_out: checkOut && checkOut !== startOut ? `${nextDay ? nextDate(target.date) : target.date}T${checkOut}` : undefined,
+        } : {}),
         ...(choice !== 'present' && reason.trim() ? { reason: reason.trim() } : {}),
       })
     },

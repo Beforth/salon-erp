@@ -1360,11 +1360,10 @@ function StaffPerformancePage() {
               branchId={effectiveBranch}
               employeeId={activeEmployeeId || selectedEmployee || ''}
               showOwnerActions={isOwner}
-              multiMonthNote={
-                spansMultipleMonths
-                  ? `Staff incentives are calculated per calendar month. Showing ${monthLabel(staffIncentivePeriod.year, staffIncentivePeriod.month)} (month of the range end date).`
-                  : undefined
-              }
+              startDate={effectiveStart}
+              endDate={effectiveEnd}
+              multiMonthNote="Incentives of the selected dates only: earnings, stars, daily and punctuality incentives of those days. Target and monthly-star bonuses belong to the whole month, so they are counted only when the dates cover the full month."
+
             />
           )}
         </div>

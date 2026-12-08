@@ -101,7 +101,7 @@ export default function StaffIncentiveConfig() {
         salaryCapMultiplier: c.salary_cap_multiplier ?? 3,
         targetSalaryMultiplier: c.target_salary_multiplier ?? 0.95,
         targetFactor: c.target_factor ?? 5,
-        dailyThresholdDivisor: c.daily_threshold_divisor ?? 30,
+        dailyThresholdDivisor: c.daily_threshold_divisor ?? 1,
         enabled: c.enabled,
       })
     }

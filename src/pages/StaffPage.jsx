@@ -290,6 +290,7 @@ function StaffPage() {
                   <TableHead>Role</TableHead>
                   <TableHead>Branch</TableHead>
                   <TableHead>Joined</TableHead>
+                  <TableHead>Work hrs / day</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -348,6 +349,9 @@ function StaffPage() {
                       {staff.employee_details?.joining_date
                         ? formatDate(staff.employee_details.joining_date)
                         : formatDate(staff.created_at)}
+                    </TableCell>
+                    <TableCell className="tabular-nums text-gray-600">
+                      {staff.employee_details?.default_working_hours != null ? `${Number(staff.employee_details.default_working_hours)} h` : '—'}
                     </TableCell>
                     <TableCell>
                       {staff.is_active ? (
