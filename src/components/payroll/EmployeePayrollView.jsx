@@ -170,7 +170,13 @@ const DAY_ROWS = [
 
 // What the sticky "Total" column shows for a row; rows not listed stay empty.
 const HOUR_TOTALS = { 'Overtime hrs': 'overtime_hours', 'Late cut hrs': 'late_hours', 'Penalty hrs': 'penalty_hours', Hours: 'hours' }
-function rowTotal(label, rows) {
+function rowTotal(label, rows, shortHours) {
+  // Short by: the hours cut for short shifts (set in the shift settings, editable for the cycle), with the days short as a hint.
+  if (label === 'Short by') {
+    const days = new Set(rows.filter((r) => r.short_by_minutes).map((r) => r.date)).size
+    return shortHours != null && (shortHours > 0 || days)
+      ? <span title={`${days} day${days === 1 ? '' : 's'} short`} className="text-red-600">{clockHours(shortHours)}</span> : ''
+  }
   if (HOUR_TOTALS[label]) return hoursCell(total(rows, HOUR_TOTALS[label]))
   if (label === 'Break') {
     const mins = total(rows, 'break_minutes')
@@ -199,7 +205,7 @@ function lateSummary({ changed, skipped, check, totals: { before, after } }) {
 }
 
 /** Default hours a day and days counted for this cycle; required = hours x days. Shown against the hours worked, pay does not use it. */
-function WorkingHours({ employeeId, data, worked, onSaved }) {
+function WorkingHours({ row, employeeId, data, worked, onSaved }) {
   const [hours, setHours] = useState('')
   useEffect(() => { setHours(data.default_working_hours ?? '') }, [data.default_working_hours])
   const h = hours === '' ? null : Number(hours)
@@ -209,6 +215,17 @@ function WorkingHours({ employeeId, data, worked, onSaved }) {
       return payrollService.saveWorkingHours(data.cycle.id, employeeId, { default_working_hours: h })
     },
     onSuccess: () => { toast.success('Working hours saved'); onSaved() },
+    onError: (e) => toast.error(errText(e)),
+  })
+  const [shortText, setShortText] = useState('')
+  useEffect(() => { setShortText(row?.short_hours ?? '') }, [row?.short_hours])
+  const saveShort = useMutation({
+    mutationFn: () => {
+      const n = shortText === '' ? null : Number(shortText)
+      if (n != null && !(n >= 0 && n <= 1000)) throw new Error('Short deduction hours must be 0 or more.')
+      return payrollService.saveShortHours(data.cycle.id, employeeId, n)
+    },
+    onSuccess: () => { toast.success('Short deduction saved'); onSaved() },
     onError: (e) => toast.error(errText(e)),
   })
   const days = data.counted_days
@@ -221,6 +238,15 @@ function WorkingHours({ employeeId, data, worked, onSaved }) {
           <Input type="number" min="0" max="24" step="0.25" className="mt-1 h-8 w-28" value={hours} onChange={(e) => setHours(e.target.value)} />
         </label>
         <Button type="button" size="sm" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+        {row && (
+          <>
+            <label className="text-xs">Short deduction hours
+              <Input type="number" min="0" step="0.25" className="mt-1 h-8 w-28" value={shortText} placeholder={String(row.short_hours_computed ?? 0)} onChange={(e) => setShortText(e.target.value)} />
+            </label>
+            <Button type="button" size="sm" variant="outline" disabled={saveShort.isPending} onClick={() => saveShort.mutate()}>{saveShort.isPending ? 'Saving…' : 'Save deduction'}</Button>
+            {row.waived_hours > 0 && <p className="basis-full text-xs text-emerald-700">Worked {row.extra_days} more day{row.extra_days === 1 ? '' : 's'} than the {days} counted, so the {row.extra_days} highest penalty day{row.extra_days === 1 ? '' : 's'} ({clockHours(row.waived_hours)} h of late and short hours) {row.extra_days === 1 ? 'is' : 'are'} not cut from pay.</p>}
+          </>
+        )}
         <div className="ml-auto grid grid-cols-3 gap-2">
           <Mini label={`Required (${days} days)`} value={required == null ? '—' : clockHours(required)} />
           <Mini label="Worked" value={clockHours(worked)} />
@@ -285,7 +311,7 @@ function FillMissedCheckouts({ cycleId, employeeId, onSaved }) {
 }
 
 /** The cycle as a grid, like the monthly register: a column per date, a row per figure. */
-function DayGrid({ rows, lastBills = [], from, to, onEdit }) {
+function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours }) {
   const billByDate = new Map(lastBills.map((b) => [b.date, b]))
   // Shown even on dates with no attendance: a bill there points to a missed punch.
   const billCell = (date) => {
@@ -334,7 +360,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit }) {
               <tr key={label} className="group border-t">
                 <th className="sticky left-0 z-10 border-r-2 bg-card px-2 py-2 text-right text-xs font-normal group-hover:bg-blue-100 group-hover:font-semibold">{label}</th>
                 {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums group-hover:bg-blue-100 ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : billCell(c.date)}</td>)}
-                <td className="sticky right-0 z-10 bg-slate-100 py-2 text-xs font-semibold tabular-nums group-hover:bg-blue-100 shadow-[inset_1px_0_0_0_#94a3b8]">{rowTotal(label, rows)}</td>
+                <td className="sticky right-0 z-10 bg-slate-100 py-2 text-xs font-semibold tabular-nums group-hover:bg-blue-100 shadow-[inset_1px_0_0_0_#94a3b8]">{rowTotal(label, rows, shortHours)}</td>
               </tr>
             ))}
           </tbody>
@@ -387,7 +413,7 @@ export default function EmployeePayrollView() {
           : error ? <p role="alert" className="py-10 text-center text-sm text-destructive">{errText(error)}</p> : (
           <div className="space-y-6">
             {row && <PaySummary row={row} cycleDays={cycleDays} />}
-            <WorkingHours employeeId={employeeId} data={data} worked={total(rows, 'hours')} onSaved={() => { refresh(); qc.invalidateQueries({ queryKey: ['staff'] }) }} />
+            <WorkingHours row={row} employeeId={employeeId} data={data} worked={total(rows, 'hours')} onSaved={() => { refresh(); qc.invalidateQueries({ queryKey: ['staff'] }) }} />
             <Section title="Attendance, day by day" hint={locked ? 'This cycle is paid, so attendance cannot be changed here.' : 'Shift, and when the person actually came and went. Click any date to change it.'}>
               {!locked && (
                 <div className="flex flex-wrap justify-end gap-2">
@@ -395,7 +421,7 @@ export default function EmployeePayrollView() {
                   <ApplyLateRules cycleId={cycleId} employeeId={employeeId} onSaved={refresh} />
                 </div>
               )}
-              <DayGrid rows={rows} lastBills={data.last_bills} from={data.cycle.period_start} to={data.cycle.period_end} onEdit={locked ? undefined : openDay} />
+              <DayGrid shortHours={row?.short_hours} rows={rows} lastBills={data.last_bills} from={data.cycle.period_start} to={data.cycle.period_end} onEdit={locked ? undefined : openDay} />
             </Section>
 
             <Section title="Incentives and punctuality reward" hint={inc ? `Worked out for ${MONTHS[inc.month - 1]} ${inc.year}, the month this cycle ends in.` : undefined}>
