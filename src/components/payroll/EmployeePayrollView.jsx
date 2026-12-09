@@ -174,8 +174,8 @@ function rowTotal(label, rows, shortHours) {
   // Short by: the hours cut for short shifts (set in the shift settings, editable for the cycle), with the days short as a hint.
   if (label === 'Short by') {
     const days = new Set(rows.filter((r) => r.short_by_minutes).map((r) => r.date)).size
-    return shortHours != null && (shortHours > 0 || days)
-      ? <span title={`${days} day${days === 1 ? '' : 's'} short`} className="text-red-600">{clockHours(shortHours)}</span> : ''
+    return days || shortHours > 0
+      ? <span className="block leading-tight text-red-600"><span className="block">{clockHours(shortHours || 0)}</span><span className="block text-[10px] font-medium">{days} {days === 1 ? 'day' : 'days'}</span></span> : ''
   }
   if (HOUR_TOTALS[label]) return hoursCell(total(rows, HOUR_TOTALS[label]))
   if (label === 'Break') {
