@@ -100,7 +100,7 @@ function Line({ label, value, sign, strong }) {
 function PaySummary({ row, cycleDays }) {
   return (
     <Section title="Amount to give" hint={row.pay_basis === 'hours'
-      ? `Paid by the hour: ${formatCurrency(row.hourly_rate)} per hour (base salary / ${clockHours(row.expected_hours)} shift hours). ${clockHours(row.pay_hours)} hours earned of ${clockHours(row.expected_hours)}: hours worked minus ${clockHours(row.penalty_hours)} penalty hours.${row.overtime_hours > 0 ? ` Another ${clockHours(row.overtime_hours)} hours were worked beyond the required hours: overtime, paid at the rate plus ${row.overtime_extra_percent}% extra.` : ''}`
+      ? `Paid by the hour: ${formatCurrency(row.hourly_rate)} per hour (base salary / ${clockHours(row.expected_hours)} ${row.hours_from_staff ? 'required hours: hours a day x days counted' : 'shift hours'}). ${clockHours(row.pay_hours)} hours earned of ${clockHours(row.expected_hours)}: hours worked minus ${clockHours(row.penalty_hours)} penalty hours.${row.overtime_hours > 0 ? ` Another ${clockHours(row.overtime_hours)} hours were worked beyond the required hours: overtime, paid at the rate plus ${row.overtime_extra_percent}% extra.` : ''}`
       : `No shift hours to work from, so base salary is spread over ${cycleDays} days. ${row.cut_days ? `${row.cut_days} day${row.cut_days === 1 ? '' : 's'} are cut` : 'No days are cut'} for absence.`}>
       <div className="rounded-lg border px-4 py-2">
         <Line label="Base salary" value={row.base_salary || 0} />
