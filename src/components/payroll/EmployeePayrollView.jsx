@@ -281,6 +281,34 @@ function ApplyLateRules({ cycleId, employeeId, onSaved }) {
   )
 }
 
+/** Previews re-filing overnight punches under the right shop day (branch hours), and saves only after a yes. */
+function FixPunchDays({ cycleId, employeeId, onSaved }) {
+  const run = useMutation({
+    mutationFn: async () => {
+      const preview = (await payrollService.punchDays(cycleId, employeeId, true)).data
+      if (!preview.changed.length) {
+        toast.info('No punches are on the wrong day.')
+        return false
+      }
+      const f = (x) => (x ? `${x.check_in || '--:--'} to ${x.check_out || '--:--'}${x.hours == null ? '' : `, ${clockHours(x.hours)} h`}` : 'removed')
+      const text = [
+        `${preview.changed.length} punch(es) will move to the right day. Each day, before => after:`,
+        ...preview.days.map((d) => `${short(d.date)}: ${f(d.before)} => ${f(d.after)}`),
+      ].join('\n')
+      if (!(await confirmAction({ title: 'Fix punch days?', description: <span className="block max-h-72 overflow-y-auto whitespace-pre-line">{text}</span>, confirmLabel: 'Fix', variant: 'default' }))) return false
+      await payrollService.punchDays(cycleId, employeeId, false)
+      return true
+    },
+    onSuccess: (saved) => { if (saved) { toast.success('Punch days fixed'); onSaved() } },
+    onError: (e) => toast.error(errText(e)),
+  })
+  return (
+    <Button type="button" variant="outline" size="sm" disabled={run.isPending} onClick={() => run.mutate()}>
+      {run.isPending ? 'Checking…' : 'Fix punch days'}
+    </Button>
+  )
+}
+
 /** Previews giving missed punch-outs the last bill as check-out, and saves it only after a yes. */
 function FillMissedCheckouts({ cycleId, employeeId, onSaved }) {
   const run = useMutation({
@@ -417,6 +445,7 @@ export default function EmployeePayrollView() {
             <Section title="Attendance, day by day" hint={locked ? 'This cycle is paid, so attendance cannot be changed here.' : 'Shift, and when the person actually came and went. Click any date to change it.'}>
               {!locked && (
                 <div className="flex flex-wrap justify-end gap-2">
+                  <FixPunchDays cycleId={cycleId} employeeId={employeeId} onSaved={refresh} />
                   <FillMissedCheckouts cycleId={cycleId} employeeId={employeeId} onSaved={refresh} />
                   <ApplyLateRules cycleId={cycleId} employeeId={employeeId} onSaved={refresh} />
                 </div>
