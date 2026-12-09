@@ -131,6 +131,21 @@ const ARRIVAL = {
 const MISSED_TONE = 'bg-amber-200 text-amber-900'
 // A whole column is tinted for a day on leave. Absent is shown by its red "A" alone.
 const DAY_TONE = { leave: 'bg-sky-50' }
+// Minutes helpers for the day grid. Times are shop wall clock; the hours are the ones counted to the system check-out.
+const stamp = (t) => Date.parse(`${String(t).slice(0, 19)}Z`)
+const spanMin = (r) => (r.check_in && r.check_out ? Math.max(0, Math.round((stamp(r.check_out) - stamp(r.check_in)) / 60000)) : null)
+const shiftMin = (r) => {
+  const sh = r.shift || r.planned_shift
+  const [a, b] = [sh?.start, sh?.end].map((t) => (/^\d{1,2}:\d{2}$/.test(t || '') ? Number(t.split(':')[0]) * 60 + Number(t.split(':')[1]) : null))
+  return a == null || b == null ? null : (b <= a ? b + 1440 - a : b - a)
+}
+const worked = (r) => r.kind === 'present' || r.kind === 'half_day'
+// Hours worked between check-in and check-out, less the break. A day with no check-out has only the counted hours.
+const netMin = (r) => (spanMin(r) == null ? (r.hours ? Math.round(Number(r.hours) * 60) : null) : Math.max(0, spanMin(r) - (r.break_minutes || 0)))
+const shortMin = (r) => (worked(r) && r.check_in && shiftMin(r) != null && netMin(r) != null ? Math.max(0, shiftMin(r) - netMin(r)) : 0)
+const overMin = (r) => (worked(r) && shiftMin(r) != null ? Math.max(0, Math.round(Number(r.hours || 0) * 60 - shiftMin(r))) : 0)
+const minCell = (m, tone = '') => (m ? <span className={tone}>{clockHours(m / 60)}</span> : '')
+
 const DAY_ROWS = [
   ['Status', (r) => (r.kind === 'absent'
     ? <span title="Absent" className="text-xs font-bold text-red-600">A</span>
@@ -142,6 +157,17 @@ const DAY_ROWS = [
     return sh && <span title={shiftLabel(sh)} className="block text-[10px] leading-tight text-muted-foreground">{sh.start}<br />{sh.end}</span>
   }],
   ['Check in', (r) => hhmm(r.check_in)],
+  ['Check out', (r) => (r.missed_punch_out
+    ? <span title={r.check_out ? 'No punch-out: the system filled this time in' : 'No punch-out'} className={`rounded px-1 py-0.5 font-semibold ${MISSED_TONE}`}>{hhmm(r.check_out) || 'Missed'}</span>
+    : hhmm(r.check_out))],
+  ['Working hours', (r) => minCell(spanMin(r))],
+  ['Break', (r) => (r.break_minutes ? <span className="block leading-tight">{hrMin(r.break_minutes).map((part) => <span key={part} className="block whitespace-nowrap">{part}</span>)}</span> : '')],
+  ['Hours − break', (r) => (spanMin(r) == null ? '' : minCell(Math.max(0, spanMin(r) - (r.break_minutes || 0))))],
+  ['Short by', (r) => minCell(shortMin(r), 'text-red-600')],
+  ['Last bill'],
+  ['System check out', (r) => r.system_check_out && <span title={r.missed_punch_out ? 'Missed punch-out: the last bill' : 'Left early: the check-out. Otherwise the later of the time the shift hours are complete and the last bill'}>{hhmm(r.system_check_out)}</span>],
+  ['Hours', (r) => hoursCell(r.hours)],
+  ['Overtime', (r) => minCell(overMin(r), 'text-emerald-700')],
   ['Early / Late', (r) => {
     const a = arrivalOf(r)
     if (!a) return ''
@@ -153,37 +179,31 @@ const DAY_ROWS = [
       </span>
     )
   }],
-  ['Check out', (r) => (r.missed_punch_out
-    ? <span title={r.check_out ? 'No punch-out: the system filled this time in' : 'No punch-out'} className={`rounded px-1 py-0.5 font-semibold ${MISSED_TONE}`}>{hhmm(r.check_out) || 'Missed'}</span>
-    : hhmm(r.check_out))],
-  ['System check out', (r) => r.system_check_out && <span title={r.missed_punch_out ? 'Missed punch-out: the last bill' : 'Left early: the check-out. Otherwise the later of the shift end and the last bill'}>{hhmm(r.system_check_out)}</span>],
-  ['Break', (r) => (r.break_minutes ? <span className="block leading-tight">{hrMin(r.break_minutes).map((part) => <span key={part} className="block whitespace-nowrap">{part}</span>)}</span> : '')],
-  ['Last bill'],
-  ['Overtime hrs', (r) => hoursCell(r.overtime_hours)],
   ['Late cut hrs', (r) => hoursCell(r.late_hours)],
   ['Penalty hrs', (r) => hoursCell(r.penalty_hours)],
   ['Late fine', (r) => r.late_amount ? <span className="text-red-600">{formatCurrency(r.late_amount)}</span> : ''],
-  ['Short by', (r) => (r.short_by_minutes ? <span title="Hours worked are below the shift's hours" className="text-red-600">{clockHours(r.short_by_minutes / 60)}</span> : '')],
-  ['Hours', (r) => hoursCell(r.hours)],
   ['Notes', (r) => r.notes && <span title={r.notes} className="block truncate px-1 text-[10px] text-muted-foreground">{r.notes}</span>],
 ]
 
 // What the sticky "Total" column shows for a row; rows not listed stay empty.
-const HOUR_TOTALS = { 'Overtime hrs': 'overtime_hours', 'Late cut hrs': 'late_hours', 'Penalty hrs': 'penalty_hours', Hours: 'hours' }
+const HOUR_TOTALS = { 'Late cut hrs': 'late_hours', 'Penalty hrs': 'penalty_hours', Hours: 'hours' }
 function rowTotal(label, rows, shortHours) {
   // Short by: the hours cut for short shifts (set in the shift settings, editable for the cycle), with the days short as a hint.
   if (label === 'Short by') {
-    const days = new Set(rows.filter((r) => r.short_by_minutes).map((r) => r.date)).size
+    const days = new Set(rows.filter((r) => shortMin(r)).map((r) => r.date)).size
     return days || shortHours > 0
       ? <span className="block leading-tight text-red-600"><span className="block">{clockHours(shortHours || 0)}</span><span className="block text-[10px] font-medium">{days} {days === 1 ? 'day' : 'days'}</span></span> : ''
   }
+  if (label === 'Overtime') return minCell(rows.reduce((n, r) => n + overMin(r), 0), 'text-emerald-700')
+  if (label === 'Working hours') return minCell(rows.reduce((n, r) => n + (spanMin(r) || 0), 0))
+  if (label === 'Hours − break') return minCell(rows.reduce((n, r) => n + (spanMin(r) == null ? 0 : Math.max(0, spanMin(r) - (r.break_minutes || 0))), 0))
   if (HOUR_TOTALS[label]) return hoursCell(total(rows, HOUR_TOTALS[label]))
   if (label === 'Break') {
     const mins = total(rows, 'break_minutes')
     return mins ? <span className="block leading-tight">{hrMin(mins).map((part) => <span key={part} className="block whitespace-nowrap">{part}</span>)}</span> : ''
   }
   if (label !== 'Short by') return ''
-  const days = new Set(rows.filter((r) => r.short_by_minutes).map((r) => r.date)).size
+  const days = new Set(rows.filter((r) => shortMin(r)).map((r) => r.date)).size
   return days ? <span className="text-red-600">{days} {days === 1 ? 'day' : 'days'}</span> : ''
 }
 
@@ -362,7 +382,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours }) {
   return (
     <div className="space-y-2">
       <p className="text-right text-xs text-muted-foreground">
-        {clockHours(total(rows, 'hours'))} h · Overtime {clockHours(total(rows, 'overtime_hours'))} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h · Short fine {formatCurrency(total(rows, 'short_deduct_amount'))} · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days · Late fine {formatCurrency(total(rows, 'late_amount'))} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
+        {clockHours(total(rows, 'hours'))} h · Overtime {clockHours(rows.reduce((n, r) => n + overMin(r), 0) / 60)} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h · Short fine {formatCurrency(total(rows, 'short_deduct_amount'))} · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days · Late fine {formatCurrency(total(rows, 'late_amount'))} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
       </p>
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full table-fixed border-collapse text-center text-[11px]" style={{ minWidth: 112 + 80 + columns.length * 52 }}>
