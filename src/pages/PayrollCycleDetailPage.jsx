@@ -93,6 +93,8 @@ export default function PayrollCycleDetailPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [search, setSearch] = useState('')
+  const [editingDays, setEditingDays] = useState(false)
+  const [daysText, setDaysText] = useState('')
   const [editing, setEditing] = useState(null)
   const { data, isLoading, error } = useQuery({ queryKey: ['payroll-cycle', id], queryFn: () => payrollService.getCycle(id).then((r) => r.data) })
 
@@ -111,6 +113,16 @@ export default function PayrollCycleDetailPage() {
   )
 
   const { cycle: c, totals: t } = data
+  const saveDays = async () => {
+    const n = daysText === '' ? null : Number(daysText)
+    try {
+      await payrollService.setCountedDays(c.id, n)
+      toast.success('Days counted saved')
+      setEditingDays(false)
+      qc.invalidateQueries({ queryKey: ['payroll-cycle', c.id] })
+      qc.invalidateQueries({ queryKey: ['payroll-employee'] })
+    } catch (e) { toast.error(e?.response?.data?.error?.message || e?.message || 'Could not save') }
+  }
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -121,6 +133,21 @@ export default function PayrollCycleDetailPage() {
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold capitalize ${STATUS[c.status] || STATUS.draft}`}>{c.status}</span>
             </h1>
             <p className="text-sm text-gray-500">{fmt(c.period_start)} to {fmt(c.period_end)} · {c.days} days · {c.branch || 'All branches'}{c.pay_date ? ` · Pay date ${fmt(c.pay_date)}` : ''}</p>
+            <p className="flex items-center gap-2 text-sm text-gray-500">
+              {editingDays ? (
+                <>
+                  Days counted
+                  <Input type="number" min="1" max={c.days} step="1" className="h-7 w-20" value={daysText} onChange={(e) => setDaysText(e.target.value)} />
+                  <Button size="sm" className="h-7" onClick={saveDays}>Save</Button>
+                  <Button size="sm" variant="ghost" className="h-7" onClick={() => setEditingDays(false)}>Cancel</Button>
+                </>
+              ) : (
+                <>
+                  {c.counted_days} days counted for required hours
+                  {c.status !== 'paid' && <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => { setDaysText(String(c.counted_days)); setEditingDays(true) }}><Pencil className="mr-1 h-3 w-3" />Edit</Button>}
+                </>
+              )}
+            </p>
             {c.notes && <p className="text-sm text-gray-500">{c.notes}</p>}
           </div>
         </div>

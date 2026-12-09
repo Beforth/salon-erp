@@ -100,8 +100,11 @@ function GenerateDialog({ open, onClose, branches, onCreated }) {
     return d < start ? null : d
   }, [end, start, payDay, dayNum])
 
+  // The pay day is also the number of days paid for: required hours = hours a day x this many days (never more than the period has).
+  const countedDays = start && end && end >= start && payDay ? Math.min(dayNum, Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1) : null
+
   const create = useMutation({
-    mutationFn: () => payrollService.createCycle({ name: finalName, period_start: start, period_end: end, pay_date: payDate || null, branch_id: branchId || null, notes: notes.trim() || null }),
+    mutationFn: () => payrollService.createCycle({ name: finalName, period_start: start, period_end: end, pay_date: payDate || null, counted_days: countedDays, branch_id: branchId || null, notes: notes.trim() || null }),
     onSuccess: (res) => { toast.success(`Pay cycle "${res.data.name}" created`); setName(''); setNotes(''); setPayDay('27'); onCreated(); onClose() },
     onError: (e) => toast.error(errText(e)),
   })
@@ -142,7 +145,7 @@ function GenerateDialog({ open, onClose, branches, onCreated }) {
               </SelectField>
             </div>
             <div className="space-y-1.5"><Label htmlFor="pc-pay">Pay day of month</Label><Input id="pc-pay" type="number" inputMode="numeric" min={1} max={31} value={payDay} onChange={(e) => setPayDay(e.target.value.replace(/\D/g, '').slice(0, 2))} />
-              <p className="text-xs text-muted-foreground">{payDate ? `Paid on ${fmt(payDate)}` : 'No pay date'}</p></div>
+              <p className="text-xs text-muted-foreground">{payDate ? `Paid on ${fmt(payDate)}` : 'No pay date'}{countedDays ? ` · ${countedDays} days counted` : ''}</p></div>
           </div>
           <div className="space-y-1.5"><Label htmlFor="pc-notes">Notes (optional)</Label><Input id="pc-notes" value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} /></div>
           {bad && start && end && <p role="alert" className="text-sm text-destructive">The period must end on or after its start.</p>}

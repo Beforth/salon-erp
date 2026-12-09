@@ -215,7 +215,7 @@ function WorkingHours({ employeeId, data, worked, onSaved }) {
   const required = h != null ? Math.round(h * days * 100) / 100 : null
   const left = required != null ? Math.round((required - worked) * 100) / 100 : null
   return (
-    <Section title="Working hours to complete" hint={`Hours a day is kept on the staff record. Days are the cycle's ${days} days. Required hours = hours a day x days.`}>
+    <Section title="Working hours to complete" hint={`Hours a day is kept on the staff record. Days are the days counted for this cycle (${days}), the pay day set when the cycle was created. Required hours = hours a day x days.`}>
       <div className="flex flex-wrap items-end gap-3 rounded-lg border px-4 py-3">
         <label className="text-xs">Hours a day
           <Input type="number" min="0" max="24" step="0.25" className="mt-1 h-8 w-28" value={hours} onChange={(e) => setHours(e.target.value)} />
