@@ -132,18 +132,21 @@ const MISSED_TONE = 'bg-amber-200 text-amber-900'
 // A whole column is tinted for a day on leave. Absent is shown by its red "A" alone.
 const DAY_TONE = { leave: 'bg-sky-50' }
 // Minutes helpers for the day grid. Times are shop wall clock; the hours are the ones counted to the system check-out.
-const stamp = (t) => Date.parse(`${String(t).slice(0, 19)}Z`)
+// Whole minutes, as the times are shown, so the hours always add up from what is on screen.
+const stamp = (t) => Date.parse(`${String(t).slice(0, 16)}:00Z`)
 const spanMin = (r) => (r.check_in && r.check_out ? Math.max(0, Math.round((stamp(r.check_out) - stamp(r.check_in)) / 60000)) : null)
 const shiftMin = (r) => {
   const sh = r.shift || r.planned_shift
   const [a, b] = [sh?.start, sh?.end].map((t) => (/^\d{1,2}:\d{2}$/.test(t || '') ? Number(t.split(':')[0]) * 60 + Number(t.split(':')[1]) : null))
   return a == null || b == null ? null : (b <= a ? b + 1440 - a : b - a)
 }
+// Hours counted to the system check-out, from the minutes shown; the saved hours when there is no such time.
+const countedMin = (r) => (r.check_in && r.system_check_out ? Math.max(0, Math.round((stamp(r.system_check_out) - stamp(r.check_in)) / 60000) - (r.break_minutes || 0)) : (r.hours ? Math.round(Number(r.hours) * 60) : 0))
 const worked = (r) => r.kind === 'present' || r.kind === 'half_day'
 // Hours worked between check-in and check-out, less the break. A day with no check-out has only the counted hours.
-const netMin = (r) => (spanMin(r) == null ? (r.hours ? Math.round(Number(r.hours) * 60) : null) : Math.max(0, spanMin(r) - (r.break_minutes || 0)))
+const netMin = (r) => (spanMin(r) == null ? (countedMin(r) || null) : Math.max(0, spanMin(r) - (r.break_minutes || 0)))
 const shortMin = (r) => (worked(r) && r.check_in && shiftMin(r) != null && netMin(r) != null ? Math.max(0, shiftMin(r) - netMin(r)) : 0)
-const overMin = (r) => (worked(r) && shiftMin(r) != null ? Math.max(0, Math.round(Number(r.hours || 0) * 60 - shiftMin(r))) : 0)
+const overMin = (r) => (worked(r) && shiftMin(r) != null ? Math.max(0, countedMin(r) - shiftMin(r)) : 0)
 const minCell = (m, tone = '') => (m ? <span className={tone}>{clockHours(m / 60)}</span> : '')
 
 const DAY_ROWS = [
@@ -166,7 +169,7 @@ const DAY_ROWS = [
   ['Short by', (r) => minCell(shortMin(r), 'text-red-600')],
   ['Last bill'],
   ['System check out', (r) => r.system_check_out && <span title={r.missed_punch_out ? 'Missed punch-out: the last bill' : 'Left early: the check-out. Otherwise the later of the time the shift hours are complete and the last bill'}>{hhmm(r.system_check_out)}</span>],
-  ['Hours', (r) => hoursCell(r.hours)],
+  ['Hours', (r) => minCell(countedMin(r))],
   ['Overtime', (r) => minCell(overMin(r), 'text-emerald-700')],
   ['Early / Late', (r) => {
     const a = arrivalOf(r)
@@ -197,6 +200,7 @@ function rowTotal(label, rows, shortHours) {
   if (label === 'Overtime') return minCell(rows.reduce((n, r) => n + overMin(r), 0), 'text-emerald-700')
   if (label === 'Working hours') return minCell(rows.reduce((n, r) => n + (spanMin(r) || 0), 0))
   if (label === 'Hours − break') return minCell(rows.reduce((n, r) => n + (spanMin(r) == null ? 0 : Math.max(0, spanMin(r) - (r.break_minutes || 0))), 0))
+  if (label === 'Hours') return minCell(rows.reduce((n, r) => n + countedMin(r), 0))
   if (HOUR_TOTALS[label]) return hoursCell(total(rows, HOUR_TOTALS[label]))
   if (label === 'Break') {
     const mins = total(rows, 'break_minutes')
