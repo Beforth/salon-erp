@@ -62,7 +62,7 @@ function EmployeeStatusPage() {
     queryKey: ['employee-status', effectiveBranchId],
     queryFn: () => billService.getEmployeeStatus({ branch_id: effectiveBranchId }),
     enabled: !!effectiveBranchId,
-    refetchInterval: 10000,
+    refetchInterval: 20000,
   })
 
   const employees = statusData?.data || []

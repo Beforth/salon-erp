@@ -438,13 +438,13 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours }) {
 export default function EmployeePayrollView() {
   const { id: cycleId, employeeId } = useParams()
   const navigate = useNavigate()
-  const { data: cycleData } = useQuery({ queryKey: ['payroll-cycle', cycleId], queryFn: () => payrollService.getCycle(cycleId).then((r) => r.data) })
-  const row = cycleData?.employees.find((x) => x.employee_id === employeeId)
-  const cycleDays = cycleData?.cycle.days
   const onChanged = () => qc.invalidateQueries({ queryKey: ['payroll-cycle', cycleId] })
   const { data, isLoading, error } = useQuery({ queryKey: ['payroll-employee', cycleId, employeeId], queryFn: () => payrollService.getEmployee(cycleId, employeeId).then((r) => r.data) })
   const qc = useQueryClient()
   const inc = data?.incentive
+  // The person's own pay line comes with their view, so the whole cycle is not loaded to show one row.
+  const row = data?.pay_row
+  const cycleDays = data?.cycle.days
   const rows = useMemo(() => data?.days || [], [data])
   const [edit, setEdit] = useState(null)
   const locked = data?.cycle.status === 'paid'

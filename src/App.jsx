@@ -1,71 +1,73 @@
+import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import LoginPage from './pages/LoginPage'
-import OnboardingPage from './pages/OnboardingPage'
-import SetupPage from './pages/SetupPage'
-import LicensePage from './pages/LicensePage'
-import MyAttendancePage from './pages/MyAttendancePage'
-import ProfilePage from './pages/ProfilePage'
 import DashboardLayout from './components/layout/DashboardLayout'
-import OwnerDashboard from './pages/dashboards/OwnerDashboard'
-import RoleFormPage from './pages/RoleFormPage'
 import { DialogHost } from '@/lib/dialogs'
-import ShiftFormPage from './pages/ShiftFormPage'
-import ManagerDashboard from './pages/dashboards/ManagerDashboard'
-import CashierDashboard from './pages/dashboards/CashierDashboard'
-import EmployeeDashboard from './pages/dashboards/EmployeeDashboard'
-import CustomersPage from './pages/CustomersPage'
-import CustomerDetailPage from './pages/CustomerDetailPage'
-import BillsPage from './pages/BillsPage'
-import BillCreatePage from './pages/BillCreatePage'
-import BillDetailPage from './pages/BillDetailPage'
-import ServicesPage from './pages/ServicesPage'
-import ServiceFormPage from './pages/ServiceFormPage'
-import PackageFormPage from './pages/PackageFormPage'
-import PackagesPage from './pages/PackagesPage'
-import ProductsPage from './pages/ProductsPage'
-import ProductFormPage from './pages/ProductFormPage'
-import InventoryPage from './pages/InventoryPage'
-import StockTransfersPage from './pages/StockTransfersPage'
-import ReportsPage from './pages/ReportsPage'
-import BranchesPage from './pages/BranchesPage'
-import BranchFormPage from './pages/BranchFormPage'
-import StaffPage from './pages/StaffPage'
-import StaffFormPage from './pages/StaffFormPage'
-import StaffPerformancePage from './pages/StaffPerformancePage'
-import SettingsPage from './pages/SettingsPage'
-import CashReconciliationPage from './pages/CashReconciliationPage'
-import ExpensesPage from './pages/ExpensesPage'
-import ExpenseFormPage from './pages/ExpenseFormPage'
-import ChairManagementPage from './pages/ChairManagementPage'
-import SavingsPotsPage from './pages/SavingsPotsPage'
-import CounterWithdrawalsPage from './pages/CounterWithdrawalsPage'
-import UpiAccountsPage from './pages/UpiAccountsPage'
-import MaintenancePage from './pages/MaintenancePage'
-import SuppliersPage from './pages/SuppliersPage'
-import PurchaseBatchesPage from './pages/PurchaseBatchesPage'
-import PurchaseBatchCreatePage from './pages/PurchaseBatchCreatePage'
-import PurchaseBatchDetailPage from './pages/PurchaseBatchDetailPage'
-import BankDepositsPage from './pages/BankDepositsPage'
-import EmployeeStatusPage from './pages/EmployeeStatusPage'
-import VersionHistoryPage from './pages/VersionHistoryPage'
-import JobsPage from './pages/JobsPage'
-import MachinesPage from './pages/MachinesPage'
-import ShiftPage from './pages/ShiftPage'
-import ShiftAssignmentsPage from './pages/ShiftAssignmentsPage'
-import AttendancePage from './pages/AttendancePage'
-import SkillsPage from './pages/SkillsPage'
-import TokensPage from './pages/TokensPage'
-import SkusPage from './pages/SkusPage'
-import BarcodePrintPage from './pages/BarcodePrintPage'
-import WarehousesPage from './pages/WarehousesPage'
-import WarehouseCreatePage from './pages/WarehouseCreatePage'
-import DocsPage from './pages/DocsPage'
-import DataTransferPage from './pages/DataTransferPage'
-import PayrollPage from './pages/PayrollPage'
-import PayrollCycleDetailPage from './pages/PayrollCycleDetailPage'
-import EmployeePayrollView from './components/payroll/EmployeePayrollView'
 import ProtectedRoute from './components/auth/ProtectedRoute'
+
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
+const SetupPage = lazy(() => import('./pages/SetupPage'))
+const LicensePage = lazy(() => import('./pages/LicensePage'))
+const MyAttendancePage = lazy(() => import('./pages/MyAttendancePage'))
+const ProfilePage = lazy(() => import('./pages/ProfilePage'))
+const OwnerDashboard = lazy(() => import('./pages/dashboards/OwnerDashboard'))
+const RoleFormPage = lazy(() => import('./pages/RoleFormPage'))
+const ShiftFormPage = lazy(() => import('./pages/ShiftFormPage'))
+const ManagerDashboard = lazy(() => import('./pages/dashboards/ManagerDashboard'))
+const CashierDashboard = lazy(() => import('./pages/dashboards/CashierDashboard'))
+const EmployeeDashboard = lazy(() => import('./pages/dashboards/EmployeeDashboard'))
+const CustomersPage = lazy(() => import('./pages/CustomersPage'))
+const CustomerDetailPage = lazy(() => import('./pages/CustomerDetailPage'))
+const BillsPage = lazy(() => import('./pages/BillsPage'))
+const BillCreatePage = lazy(() => import('./pages/BillCreatePage'))
+const BillDetailPage = lazy(() => import('./pages/BillDetailPage'))
+const ServicesPage = lazy(() => import('./pages/ServicesPage'))
+const ServiceFormPage = lazy(() => import('./pages/ServiceFormPage'))
+const PackageFormPage = lazy(() => import('./pages/PackageFormPage'))
+const PackagesPage = lazy(() => import('./pages/PackagesPage'))
+const ProductsPage = lazy(() => import('./pages/ProductsPage'))
+const ProductFormPage = lazy(() => import('./pages/ProductFormPage'))
+const InventoryPage = lazy(() => import('./pages/InventoryPage'))
+const StockTransfersPage = lazy(() => import('./pages/StockTransfersPage'))
+const ReportsPage = lazy(() => import('./pages/ReportsPage'))
+const BranchesPage = lazy(() => import('./pages/BranchesPage'))
+const BranchFormPage = lazy(() => import('./pages/BranchFormPage'))
+const StaffPage = lazy(() => import('./pages/StaffPage'))
+const StaffFormPage = lazy(() => import('./pages/StaffFormPage'))
+const StaffPerformancePage = lazy(() => import('./pages/StaffPerformancePage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const CashReconciliationPage = lazy(() => import('./pages/CashReconciliationPage'))
+const ExpensesPage = lazy(() => import('./pages/ExpensesPage'))
+const ExpenseFormPage = lazy(() => import('./pages/ExpenseFormPage'))
+const ChairManagementPage = lazy(() => import('./pages/ChairManagementPage'))
+const SavingsPotsPage = lazy(() => import('./pages/SavingsPotsPage'))
+const CounterWithdrawalsPage = lazy(() => import('./pages/CounterWithdrawalsPage'))
+const UpiAccountsPage = lazy(() => import('./pages/UpiAccountsPage'))
+const MaintenancePage = lazy(() => import('./pages/MaintenancePage'))
+const SuppliersPage = lazy(() => import('./pages/SuppliersPage'))
+const PurchaseBatchesPage = lazy(() => import('./pages/PurchaseBatchesPage'))
+const PurchaseBatchCreatePage = lazy(() => import('./pages/PurchaseBatchCreatePage'))
+const PurchaseBatchDetailPage = lazy(() => import('./pages/PurchaseBatchDetailPage'))
+const BankDepositsPage = lazy(() => import('./pages/BankDepositsPage'))
+const EmployeeStatusPage = lazy(() => import('./pages/EmployeeStatusPage'))
+const VersionHistoryPage = lazy(() => import('./pages/VersionHistoryPage'))
+const JobsPage = lazy(() => import('./pages/JobsPage'))
+const MachinesPage = lazy(() => import('./pages/MachinesPage'))
+const ShiftPage = lazy(() => import('./pages/ShiftPage'))
+const ShiftAssignmentsPage = lazy(() => import('./pages/ShiftAssignmentsPage'))
+const AttendancePage = lazy(() => import('./pages/AttendancePage'))
+const SkillsPage = lazy(() => import('./pages/SkillsPage'))
+const TokensPage = lazy(() => import('./pages/TokensPage'))
+const SkusPage = lazy(() => import('./pages/SkusPage'))
+const BarcodePrintPage = lazy(() => import('./pages/BarcodePrintPage'))
+const WarehousesPage = lazy(() => import('./pages/WarehousesPage'))
+const WarehouseCreatePage = lazy(() => import('./pages/WarehouseCreatePage'))
+const DocsPage = lazy(() => import('./pages/DocsPage'))
+const DataTransferPage = lazy(() => import('./pages/DataTransferPage'))
+const PayrollPage = lazy(() => import('./pages/PayrollPage'))
+const PayrollCycleDetailPage = lazy(() => import('./pages/PayrollCycleDetailPage'))
+const EmployeePayrollView = lazy(() => import('./components/payroll/EmployeePayrollView'))
 
 function App() {
   const { isAuthenticated, user } = useSelector((state) => state.auth)
@@ -90,6 +92,7 @@ function App() {
   return (
     <>
     <DialogHost />
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>}>
     <Routes>
       <Route
         path="/login"
@@ -194,6 +197,7 @@ function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
     </>
   )
 }

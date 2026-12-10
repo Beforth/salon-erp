@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState } from 'react'
+import { memo, useDeferredValue, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Printer } from 'lucide-react'
 import { toast } from 'sonner'
@@ -58,7 +58,8 @@ function printHtml({ data, people, branchName, perPage }) {
 /** One person's month. Memoised so opening a day (or typing in search) does not redraw every other person. */
 const PersonBlock = memo(function PersonBlock({ p, weekdays, monthLabel }) {
   return (
-    <div>
+    // content-visibility: the browser skips laying out and painting blocks that are off screen, so a long staff list stays fast.
+    <div style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 150px' }}>
       <div className="mb-1 flex flex-wrap items-baseline gap-x-4 text-sm">
         <span className="font-semibold">{p.name}</span>
         <span className="text-muted-foreground">Biometric id : {p.biometric_id || '—'}</span>
@@ -137,11 +138,12 @@ export default function AttendanceRegisterReport({ to, branchId, branchName }) {
       toast.error('Could not open this day')
     }
   }
+  const deferredQ = useDeferredValue(q) // typing in the search box stays responsive while the long list updates
   const people = useMemo(() => {
-    const needle = q.trim().toLowerCase()
+    const needle = deferredQ.trim().toLowerCase()
     const all = data?.people || []
     return needle ? all.filter((p) => `${p.name} ${p.employee_code || ''} ${p.biometric_id || ''}`.toLowerCase().includes(needle)) : all
-  }, [data, q])
+  }, [data, deferredQ])
 
   const print = () => {
     const w = window.open('', '_blank')

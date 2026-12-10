@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Info, Loader2, Pencil, Plus } from 'lucide-react'
@@ -85,6 +85,30 @@ const copyText = async (text) => {
   try { await navigator.clipboard.writeText(text); toast.success('Message copied — paste it in WhatsApp') } catch { toast.error('Could not copy') }
 }
 
+/** One day of one person. Memoised: moving the cursor or a drag re-renders only the cells whose look changed. */
+const RosterCell = memo(function RosterCell({ shift, date, today, selected, isCursor, r, c }) {
+  return (
+    <div
+      role="gridcell"
+      data-cell={`${r}-${c}`}
+      aria-selected={selected}
+      className={cn(
+        'grid h-8 min-w-[84px] flex-1 scroll-ml-40 scroll-mt-14 cursor-pointer select-none place-items-center border-l px-1 text-center',
+        selected && 'bg-primary/10',
+        isCursor && 'outline outline-2 -outline-offset-2 outline-primary'
+      )}
+    >
+      {shift ? (
+        <div className="w-full truncate rounded px-1.5 py-1 text-[11px] font-medium leading-none text-white" style={{ backgroundColor: shift.color_code }} title={`${shift.name} ${shift.start_time}–${shift.end_time}`}>
+          {shift.name}
+        </div>
+      ) : (
+        <span className="text-xs text-muted-foreground/50">{date >= today ? '—' : ''}</span>
+      )}
+    </div>
+  )
+})
+
 /** Keyboard-first roster: employees as rows, days as columns, press a number to set a shift. */
 export default function RosterGrid({ branchId }) {
   const queryClient = useQueryClient()
@@ -131,7 +155,7 @@ export default function RosterGrid({ branchId }) {
   const assignmentQueries = useQueries({
     queries: months.map((m) => ({
       queryKey: ['shift-assignments', m],
-      queryFn: () => shiftService.getAssignments({ month: m }),
+      queryFn: () => shiftService.getAssignments({ month: m, lean: true }),
     })),
   })
   const assignments = useMemo(
@@ -582,6 +606,24 @@ export default function RosterGrid({ branchId }) {
             tabIndex={0}
             aria-label="Shift roster. Arrow keys move, number keys set a shift, Delete clears."
             onKeyDown={onKeyDown}
+            onMouseDown={(e) => {
+              const cell = e.target.closest('[data-cell]')
+              if (!cell || e.button !== 0) return
+              const [r, c] = cell.dataset.cell.split('-').map(Number)
+              const n = { r, c }
+              if (e.shiftKey) setSel(n)
+              else { setCursor(n); setSel(n) }
+              dragging.current = true
+              noPaint.current = e.altKey
+              gridRef.current?.focus({ preventScroll: true })
+            }}
+            onMouseOver={(e) => {
+              if (!dragging.current || e.buttons !== 1) return
+              const cell = e.target.closest('[data-cell]')
+              if (!cell) return
+              const [r, c] = cell.dataset.cell.split('-').map(Number)
+              setSel((cur) => (cur.r === r && cur.c === c ? cur : { r, c }))
+            }}
             style={{ minWidth: 150 + cols * 84 }}
             className="select-none outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
           >
@@ -625,36 +667,7 @@ export default function RosterGrid({ branchId }) {
                     const shift = a ? shiftById.get(a.shift_id) : null
                     const selected = inRect(selection, r, c)
                     const isCursor = r === cursor.r && c === cursor.c
-                    return (
-                      <div
-                        key={d}
-                        role="gridcell"
-                        data-cell={`${r}-${c}`}
-                        aria-selected={selected}
-                        onMouseDown={(e) => {
-                          const n = { r, c }
-                          if (e.shiftKey) setSel(n)
-                          else { setCursor(n); setSel(n) }
-                          dragging.current = true
-                          noPaint.current = e.altKey
-                          gridRef.current?.focus({ preventScroll: true })
-                        }}
-                        onMouseEnter={(e) => { if (dragging.current && e.buttons === 1) setSel({ r, c }) }}
-                        className={cn(
-                          'grid h-8 min-w-[84px] flex-1 scroll-ml-40 scroll-mt-14 cursor-pointer select-none place-items-center border-l px-1 text-center',
-                          selected && 'bg-primary/10',
-                          isCursor && 'outline outline-2 -outline-offset-2 outline-primary'
-                        )}
-                      >
-                        {shift ? (
-                          <div className="w-full truncate rounded px-1.5 py-1 text-[11px] font-medium leading-none text-white" style={{ backgroundColor: shift.color_code }} title={`${shift.name} ${shift.start_time}–${shift.end_time}`}>
-                            {shift.name}
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted-foreground/50">{d >= today ? '—' : ''}</span>
-                        )}
-                      </div>
-                    )
+                    return <RosterCell key={d} shift={shift} date={d} today={today} selected={selected} isCursor={isCursor} r={r} c={c} />
                   })}
                 </div>
               )

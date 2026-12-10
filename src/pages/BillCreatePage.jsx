@@ -665,7 +665,7 @@ function BillCreatePage() {
     queryKey: ['token', loadedToken?.id],
     queryFn: () => tokenService.getToken(loadedToken.id),
     enabled: !!loadedToken?.id,
-    refetchInterval: 20_000,
+    refetchInterval: 30_000,
   })
   const liveToken = liveTokenData?.data || loadedToken
 
