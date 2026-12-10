@@ -189,7 +189,7 @@ export default function PayrollCycleDetailPage() {
                     <TableCell className="text-right tabular-nums">{e.late}</TableCell>
                     <TableCell className="text-right tabular-nums">{clockHours(e.total_hours)}</TableCell>
                     <TableCell className="text-right tabular-nums">{e.penalty_hours ? clockHours(e.penalty_hours) : '-'}</TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums" title={e.pay_basis === 'hours' ? `Rate ${formatCurrency(e.hourly_rate)} per hour` : 'No shift hours, paid by the day'}>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums" title={e.pay_basis === 'hours' ? `Rate ${formatCurrency(e.hourly_rate)} per hour` : 'Hours a day not set, so no salary yet'}>
                       {e.pay_hours != null ? <>{clockHours(e.pay_hours)}<span className="block text-[11px] text-muted-foreground">of {clockHours(e.expected_hours)}</span>{e.overtime_hours > 0 && <span className="block text-[11px] font-medium text-emerald-700">+{clockHours(e.overtime_hours)} overtime</span>}</> : '-'}
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-emerald-700">{e.incentive_amount ? formatCurrency(e.incentive_amount) : '-'}</TableCell>

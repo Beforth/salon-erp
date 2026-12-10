@@ -97,15 +97,41 @@ function Line({ label, value, sign, strong }) {
 }
 
 /** How the amount to give is made up, from the figures shown in the list. */
-function PaySummary({ row, cycleDays }) {
+/** One step of the salary formula: what it is, how it is worked out, and the figure. */
+function Step({ label, how, value }) {
   return (
-    <Section title="Amount to give" hint={row.pay_basis === 'hours'
-      ? `Paid by the hour: ${formatCurrency(row.hourly_rate)} per hour (base salary / ${clockHours(row.expected_hours)} ${row.hours_from_staff ? 'required hours: hours a day x days counted' : 'shift hours'}). ${clockHours(row.pay_hours)} hours earned of ${clockHours(row.expected_hours)}: hours worked minus ${clockHours(row.penalty_hours)} penalty hours.${row.overtime_hours > 0 ? ` Another ${clockHours(row.overtime_hours)} hours were worked beyond the required hours: overtime, paid at the rate plus ${row.overtime_extra_percent}% extra.` : ''}`
-      : `No shift hours to work from, so base salary is spread over ${cycleDays} days. ${row.cut_days ? `${row.cut_days} day${row.cut_days === 1 ? '' : 's'} are cut` : 'No days are cut'} for absence.`}>
+    <div className="rounded-lg border bg-card px-3 py-2">
+      <p className="text-base font-semibold tabular-nums">{value}</p>
+      <p className="text-[11px] font-medium">{label}</p>
+      <p className="text-[11px] text-muted-foreground">{how}</p>
+    </div>
+  )
+}
+
+function PaySummary({ row }) {
+  const hourly = row.pay_basis === 'hours'
+  const base = row.base_salary || 0
+  const days = row.counted_days
+  const perDay = days ? base / days : null
+  const otRate = hourly ? row.hourly_rate * (1 + row.overtime_extra_percent / 100) : null
+  const dash = (v, f) => (v == null ? '—' : f(v))
+  return (
+    <Section title="Amount to give" hint={hourly ? undefined : 'Hours a day is not set below, so there is no per hour charge yet and no salary is counted. Set it to work the salary out.'}>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Step label="Base salary" how="From the staff record" value={formatCurrency(base)} />
+        <Step label="Per day charge" how={`Base salary ÷ ${days} salary days`} value={dash(perDay, formatCurrency)} />
+        <Step label="Per hour charge" how={`Per day ÷ ${row.default_working_hours ?? '—'} hours a day`} value={hourly ? formatCurrency(row.hourly_rate) : '—'} />
+        <Step label="Worked hours" how={hourly ? `${clockHours(row.actual_hours)} actual − ${clockHours(row.fine_hours)} late and short hours` : 'Actual hours − late and short hours'} value={hourly ? clockHours(row.worked_hours) : '—'} />
+        <Step label="Normal hours" how={hourly
+          ? `${clockHours(row.worked_hours)} worked − ${clockHours(row.grid_overtime_hours)} OT${row.moved_hours > 0 ? ` + ${clockHours(row.moved_hours)} from OT to meet the required ${clockHours(row.expected_hours)}` : ''}`
+          : 'Worked − OT (topped up from OT to the required hours when worked is above them)'} value={hourly ? clockHours(row.pay_hours) : '—'} />
+        <Step label="Salary for hours" how="Per hour × normal hours" value={hourly ? formatCurrency(row.salary_payable - row.overtime_pay) : '—'} />
+        <Step label="Overtime paid" how={hourly ? `${clockHours(row.overtime_hours)} h${row.moved_hours > 0 ? ` (${clockHours(row.grid_overtime_hours)} OT − ${clockHours(row.moved_hours)} moved)` : ''} × ${formatCurrency(otRate)} (per hour + ${row.overtime_extra_percent}%)` : `OT left × (per hour + ${row.overtime_extra_percent}%)`} value={hourly ? formatCurrency(row.overtime_pay) : '—'} />
+        <Step label="Required hours" how={`${row.default_working_hours ?? '—'} hours a day × ${days} days`} value={hourly ? clockHours(row.expected_hours) : '—'} />
+      </div>
       <div className="rounded-lg border px-4 py-2">
-        <Line label="Base salary" value={row.base_salary || 0} />
-        <Line label={row.pay_basis === 'hours' ? 'Cut for hours not earned' : 'Absence cut'} value={row.salary_cut} sign="-" />
-        {row.overtime_hours > 0 && <Line label={`Overtime pay (${clockHours(row.overtime_hours)} h at ${formatCurrency(row.hourly_rate * (1 + row.overtime_extra_percent / 100))} per hour)`} value={row.overtime_pay} sign="+" />}
+        <Line label="Salary for hours" value={row.salary_payable - row.overtime_pay} />
+        {row.overtime_pay > 0 && <Line label="Overtime pay" value={row.overtime_pay} sign="+" />}
         <Line label="Incentive" value={row.incentive_amount} sign="+" />
         <Line label="Punctuality reward" value={row.punctuality_amount} sign="+" />
         <Line label="Unpaid expenses owed" value={row.expenses_due} sign="+" />
@@ -228,8 +254,8 @@ function lateSummary({ changed, skipped, check, totals: { before, after } }) {
   ].filter(Boolean).join('\n')
 }
 
-/** Default hours a day and days counted for this cycle; required = hours x days. Shown against the hours worked, pay does not use it. */
-function WorkingHours({ row, employeeId, data, worked, onSaved }) {
+/** Default hours a day and days counted for this cycle; required = hours x days. The hourly pay is worked out from these. */
+function WorkingHours({ row, employeeId, data, rows, onSaved }) {
   const [hours, setHours] = useState('')
   useEffect(() => { setHours(data.default_working_hours ?? '') }, [data.default_working_hours])
   const h = hours === '' ? null : Number(hours)
@@ -239,6 +265,18 @@ function WorkingHours({ row, employeeId, data, worked, onSaved }) {
       return payrollService.saveWorkingHours(data.cycle.id, employeeId, { default_working_hours: h })
     },
     onSuccess: () => { toast.success('Working hours saved'); onSaved() },
+    onError: (e) => toast.error(errText(e)),
+  })
+  // Late (penalty) hours for the cycle: worked out from the attendance, and can be set by hand. They come off the hours paid.
+  const [lateText, setLateText] = useState('')
+  useEffect(() => { setLateText(row?.penalty_hours ?? '') }, [row?.penalty_hours])
+  const saveLate = useMutation({
+    mutationFn: () => {
+      const n = lateText === '' ? null : Number(lateText)
+      if (n != null && !(n >= 0 && n <= 1000)) throw new Error('Late hours must be 0 or more.')
+      return payrollService.saveLateHours(data.cycle.id, employeeId, n)
+    },
+    onSuccess: () => { toast.success('Late hours saved'); onSaved() },
     onError: (e) => toast.error(errText(e)),
   })
   const [shortText, setShortText] = useState('')
@@ -254,9 +292,11 @@ function WorkingHours({ row, employeeId, data, worked, onSaved }) {
   })
   const days = data.counted_days
   const required = h != null ? Math.round(h * days * 100) / 100 : null
-  const left = required != null ? Math.round((required - worked) * 100) / 100 : null
+  // The totals of the "Hours" and "Overtime" rows of the day grid below.
+  const workedMin = rows.reduce((n, r) => n + countedMin(r), 0)
+  const overtimeMin = rows.reduce((n, r) => n + overMin(r), 0)
   return (
-    <Section title="Working hours to complete" hint={`Hours a day is kept on the staff record. Days are the days counted for this cycle (${days}), the pay day set when the cycle was created. Required hours = hours a day x days.`}>
+    <Section title="Working hours to complete" hint={`Hours a day is kept on the staff record. Days are the days counted for this cycle (${days}), the pay day set when the cycle was created. Required hours = hours a day x days. Worked and Overtime are the totals of the Hours and Overtime rows below.`}>
       <div className="flex flex-wrap items-end gap-3 rounded-lg border px-4 py-3">
         <label className="text-xs">Hours a day
           <Input type="number" min="0" max="24" step="0.25" className="mt-1 h-8 w-28" value={hours} onChange={(e) => setHours(e.target.value)} />
@@ -264,6 +304,10 @@ function WorkingHours({ row, employeeId, data, worked, onSaved }) {
         <Button type="button" size="sm" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button>
         {row && (
           <>
+            <label className="text-xs" title={`Worked out from attendance: ${clockHours(row.penalty_hours_computed ?? 0)} h. Clear the box and save to go back to it.`}>Late hours
+              <Input type="number" min="0" step="0.25" className="mt-1 h-8 w-28" value={lateText} placeholder={String(row.penalty_hours_computed ?? 0)} onChange={(e) => setLateText(e.target.value)} />
+            </label>
+            <Button type="button" size="sm" variant="outline" disabled={saveLate.isPending} onClick={() => saveLate.mutate()}>{saveLate.isPending ? 'Saving…' : 'Save late hours'}</Button>
             <label className="text-xs">Short deduction hours
               <Input type="number" min="0" step="0.25" className="mt-1 h-8 w-28" value={shortText} placeholder={String(row.short_hours_computed ?? 0)} onChange={(e) => setShortText(e.target.value)} />
             </label>
@@ -271,10 +315,11 @@ function WorkingHours({ row, employeeId, data, worked, onSaved }) {
             {row.waived_hours > 0 && <p className="basis-full text-xs text-emerald-700">Worked {row.extra_days} more day{row.extra_days === 1 ? '' : 's'} than the {days} counted, so the {row.extra_days} highest penalty day{row.extra_days === 1 ? '' : 's'} ({clockHours(row.waived_hours)} h of late and short hours) {row.extra_days === 1 ? 'is' : 'are'} not cut from pay.</p>}
           </>
         )}
-        <div className="ml-auto grid grid-cols-3 gap-2">
+        <div className="ml-auto grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Mini label={`Required (${days} days)`} value={required == null ? '—' : clockHours(required)} />
-          <Mini label="Worked" value={clockHours(worked)} />
-          <Mini label={left != null && left < 0 ? 'Extra' : 'Short by'} value={left == null ? '—' : clockHours(Math.abs(left))} tone={left != null && left > 0 ? 'text-red-600' : ''} />
+          <Mini label="Worked" value={clockHours(workedMin / 60)} />
+          <Mini label="Overtime" value={clockHours(overtimeMin / 60)} tone="text-emerald-700" />
+          <Mini label="Actual hours − OT" value={clockHours(Math.max(0, workedMin - overtimeMin) / 60)} />
         </div>
       </div>
     </Section>
@@ -386,7 +431,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours }) {
   return (
     <div className="space-y-2">
       <p className="text-right text-xs text-muted-foreground">
-        {clockHours(total(rows, 'hours'))} h · Overtime {clockHours(rows.reduce((n, r) => n + overMin(r), 0) / 60)} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h · Short fine {formatCurrency(total(rows, 'short_deduct_amount'))} · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days · Late fine {formatCurrency(total(rows, 'late_amount'))} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
+        {clockHours(rows.reduce((n, r) => n + countedMin(r), 0) / 60)} h · Overtime {clockHours(rows.reduce((n, r) => n + overMin(r), 0) / 60)} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h · Short fine {formatCurrency(total(rows, 'short_deduct_amount'))} · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days · Late fine {formatCurrency(total(rows, 'late_amount'))} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
       </p>
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full table-fixed border-collapse text-center text-[11px]" style={{ minWidth: 112 + 80 + columns.length * 52 }}>
@@ -444,7 +489,6 @@ export default function EmployeePayrollView() {
   const inc = data?.incentive
   // The person's own pay line comes with their view, so the whole cycle is not loaded to show one row.
   const row = data?.pay_row
-  const cycleDays = data?.cycle.days
   const rows = useMemo(() => data?.days || [], [data])
   const [edit, setEdit] = useState(null)
   const locked = data?.cycle.status === 'paid'
@@ -464,8 +508,8 @@ export default function EmployeePayrollView() {
         {isLoading ? <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
           : error ? <p role="alert" className="py-10 text-center text-sm text-destructive">{errText(error)}</p> : (
           <div className="space-y-6">
-            {row && <PaySummary row={row} cycleDays={cycleDays} />}
-            <WorkingHours row={row} employeeId={employeeId} data={data} worked={total(rows, 'hours')} onSaved={() => { refresh(); qc.invalidateQueries({ queryKey: ['staff'] }) }} />
+            {row && <PaySummary row={row} />}
+            <WorkingHours row={row} employeeId={employeeId} data={data} rows={rows} onSaved={() => { refresh(); qc.invalidateQueries({ queryKey: ['staff'] }) }} />
             <Section title="Attendance, day by day" hint={locked ? 'This cycle is paid, so attendance cannot be changed here.' : 'Shift, and when the person actually came and went. Click any date to change it.'}>
               {!locked && (
                 <div className="flex flex-wrap justify-end gap-2">
