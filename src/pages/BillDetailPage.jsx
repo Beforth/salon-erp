@@ -142,7 +142,7 @@ function BillDetailPage() {
   // Fetch branch employees for reconfigure modal
   const branchId = bill?.branch?.branch_id
   const { data: employeesData } = useQuery({
-    queryKey: ['employees', branchId],
+    queryKey: ['branch-employees', branchId],
     queryFn: () => branchService.getBranchEmployees(branchId),
     enabled: !!branchId,
   })

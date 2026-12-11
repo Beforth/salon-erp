@@ -17,6 +17,7 @@ import UpiAccountModal from '@/components/modals/UpiAccountModal'
 import { confirmAction } from '@/lib/dialogs'
 import Can from '@/components/auth/Can'
 import { useSessionState } from '@/hooks/useSessionState'
+import { upsertInLists, removeFromLists } from '@/lib/cacheSync'
 
 export default function UpiAccountsPage() {
   const { user } = useSelector((state) => state.auth)
@@ -51,9 +52,9 @@ export default function UpiAccountsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (id) => upiAccountService.deleteAccount(id),
-    onSuccess: () => {
+    onSuccess: (_res, id) => {
       toast.success('Account deleted')
-      queryClient.invalidateQueries({ queryKey: ['upi-accounts'] })
+      removeFromLists(queryClient, ['upi-accounts'], id, { idField: 'account_id' })
     },
     onError: (err) => toast.error(err.response?.data?.error?.message || 'Failed'),
   })

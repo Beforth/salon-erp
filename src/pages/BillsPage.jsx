@@ -155,6 +155,7 @@ function BillsPage() {
     queryKey: ['bills', billsParams],
     queryFn: () => billService.getBills(billsParams),
     enabled: view === 'bills',
+    refetchOnWindowFocus: true, // other people bill all day
     placeholderData: (prev) => prev,
   })
   const bills = data?.data || []
@@ -165,6 +166,7 @@ function BillsPage() {
   const { data: pendingData, isLoading: pendingLoading } = useQuery({
     queryKey: ['pending-services', pendingParams],
     queryFn: () => billService.getPendingServices(pendingParams),
+    refetchOnWindowFocus: true,
     placeholderData: (prev) => prev,
   })
   const pendingItems = pendingData?.data || []
@@ -177,6 +179,9 @@ function BillsPage() {
   const cancelMutation = useMutation({
     mutationFn: (id) => billService.cancelBill(id),
     onSuccess: () => {
+      // The lists on this page reload; other screens reload when opened.
+      queryClient.invalidateQueries({ queryKey: ['bills'] })
+      queryClient.invalidateQueries({ queryKey: ['pending-services'] })
       queryClient.invalidateQueries({ queryKey: ['chairs'] })
       toast.success('Bill cancelled')
     },
@@ -184,7 +189,11 @@ function BillsPage() {
   })
   const completeItemMutation = useMutation({
     mutationFn: ({ billId, itemId, employeeIds }) => billService.completeBillItem(billId, itemId, { employee_ids: employeeIds }),
-    onSuccess: () => toast.success('Service completed'),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bills'] })
+      queryClient.invalidateQueries({ queryKey: ['pending-services'] })
+      toast.success('Service completed')
+    },
     onError: (e) => toast.error(e.response?.data?.error?.message || 'Failed to complete service'),
   })
 

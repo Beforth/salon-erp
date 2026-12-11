@@ -75,6 +75,7 @@ export default function TokensPage() {
     queryKey: ['tokens', { branchId: selectedBranch, status: statusFilter, category: categoryFilter }],
     queryFn: () => tokenService.getOpenTokens({ status: statusFilter, branch_id: selectedBranch, category_id: categoryFilter || undefined }),
     enabled: !!selectedBranch,
+    refetchOnWindowFocus: true, // tokens are issued and closed all day
   })
   const tokens = data?.data || []
 

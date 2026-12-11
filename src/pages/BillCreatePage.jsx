@@ -347,7 +347,7 @@ function BillCreatePage() {
   })
 
   const { data: employeesData } = useQuery({
-    queryKey: ['employees', selectedBranch],
+    queryKey: ['branch-employees', selectedBranch],
     queryFn: () => branchService.getBranchEmployees(selectedBranch),
     enabled: !!selectedBranch,
   })

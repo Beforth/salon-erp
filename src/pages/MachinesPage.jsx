@@ -21,6 +21,7 @@ import { machineService } from '@/services/machine.service'
 import { branchService } from '@/services/branch.service'
 import { confirmAction } from '@/lib/dialogs'
 import { useCan } from '@/lib/permissions'
+import { upsertInLists, removeFromLists } from '@/lib/cacheSync'
 
 export default function MachinesPage() {
   const { user } = useSelector((state) => state.auth)
@@ -47,9 +48,10 @@ export default function MachinesPage() {
 
   const createMutation = useMutation({
     mutationFn: machineService.create,
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Machine registered')
-      queryClient.invalidateQueries({ queryKey: ['machines'] })
+      // One list per branch filter ('all' or a branch id): add the machine to the lists it belongs on.
+      upsertInLists(queryClient, ['machines'], res.data, { addWhen: (k) => k[1] === 'all' || k[1] === res.data?.branch_id })
       closeModal()
     },
     onError: (e) => toast.error(e.response?.data?.error?.message || 'Failed to register'),
@@ -57,9 +59,9 @@ export default function MachinesPage() {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }) => machineService.update(id, data),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Machine updated')
-      queryClient.invalidateQueries({ queryKey: ['machines'] })
+      upsertInLists(queryClient, ['machines'], res.data, { addWhen: (k) => k[1] === 'all' || k[1] === res.data?.branch_id, removeWhen: (k) => k[1] !== 'all' && k[1] !== res.data?.branch_id })
       closeModal()
     },
     onError: (e) => toast.error(e.response?.data?.error?.message || 'Failed to update'),
@@ -67,9 +69,9 @@ export default function MachinesPage() {
 
   const deleteMutation = useMutation({
     mutationFn: machineService.remove,
-    onSuccess: () => {
+    onSuccess: (_res, id) => {
       toast.success('Machine deleted')
-      queryClient.invalidateQueries({ queryKey: ['machines'] })
+      removeFromLists(queryClient, ['machines'], id)
     },
     onError: (e) => toast.error(e.response?.data?.error?.message || 'Failed to delete'),
   })

@@ -40,6 +40,7 @@ import { confirmAction } from '@/lib/dialogs'
 import CategoryFilter from '@/components/expenses/CategoryFilter'
 import { useCan } from '@/lib/permissions'
 import Can from '@/components/auth/Can'
+import { upsertInLists, removeFromLists } from '@/lib/cacheSync'
 
 const PAYMENT_MODES = [
   { value: '', label: 'All Modes' },
@@ -164,9 +165,9 @@ function ExpensesPage() {
   // Toggle category active/inactive
   const toggleCategoryMutation = useMutation({
     mutationFn: ({ id, is_active }) => expenseService.updateCategory(id, { is_active }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Category status updated')
-      queryClient.invalidateQueries({ queryKey: ['expense-categories'] })
+      upsertInLists(queryClient, ['expense-categories'], res.data)
     },
     onError: (error) => {
       toast.error(error.response?.data?.error?.message || 'Failed to update category')
@@ -176,9 +177,9 @@ function ExpensesPage() {
   // Delete category mutation
   const deleteCategoryMutation = useMutation({
     mutationFn: (id) => expenseService.deleteCategory(id),
-    onSuccess: () => {
+    onSuccess: (_res, id) => {
       toast.success('Category deleted')
-      queryClient.invalidateQueries({ queryKey: ['expense-categories'] })
+      removeFromLists(queryClient, ['expense-categories'], id)
     },
     onError: (error) => {
       toast.error(error.response?.data?.error?.message || 'Failed to delete category')

@@ -120,15 +120,16 @@ function StaffPerformancePage() {
   }, [effectiveStart, effectiveEnd])
 
   const { data: performanceData, isLoading } = useQuery({
-    queryKey: ['staff-performance', effectiveStart, effectiveEnd, effectiveBranch, selectedEmployee, matrixPage, matrixPageSize],
+    queryKey: ['staff-performance', effectiveStart, effectiveEnd, effectiveBranch, selectedEmployee],
     queryFn: () =>
       reportsService.getEmployeePerformance({
         start_date: effectiveStart,
         end_date: effectiveEnd,
         branch_id: effectiveBranch || undefined,
         employee_id: selectedEmployee || undefined,
-        page: matrixPage,
-        page_size: matrixPageSize,
+        // All rows once; the "Services by time" table is paged on screen, so turning a page makes no request.
+        page: 1,
+        page_size: 10000,
       }),
     enabled: canAccessPage && !!effectiveStart && !!effectiveEnd,
   })
@@ -147,11 +148,12 @@ function StaffPerformancePage() {
 
   // Incentive report query — reuses the same date range & branch filters
   const { data: incentiveReportData, isLoading: incentiveLoading } = useQuery({
-    queryKey: ['incentive-report', { start: effectiveStart, end: effectiveEnd, employee: selectedEmployee, branch: effectiveBranch }],
+    // Everyone's figures once for the dates and branch: picking an employee only narrows what is shown (below),
+    // so it does not ask the server again.
+    queryKey: ['incentive-report', { start: effectiveStart, end: effectiveEnd, branch: effectiveBranch }],
     queryFn: () => incentiveService.getReport({
       start_date: effectiveStart || undefined,
       end_date: effectiveEnd || undefined,
-      employee_id: selectedEmployee || undefined,
       branch_id: effectiveBranch || undefined,
     }),
     enabled: canSeeFinancials && !!effectiveStart && !!effectiveEnd,
@@ -198,7 +200,6 @@ function StaffPerformancePage() {
   const globalGoal = performanceData?.data?.global_monthly_star_goal || 100
   const isSingleDay = performanceData?.data?.is_single_day === true
   const dailyTimeline = performanceData?.data?.daily_timeline || []
-  const dailyTimelineTotal = performanceData?.data?.daily_timeline_total ?? 0
 
   // The list carries only per-day totals; the services behind each day load for the selected employee only.
   const { data: employeeDetailData } = useQuery({
@@ -260,11 +261,14 @@ function StaffPerformancePage() {
     return [...dayData.services].sort((a, b) => (a.time || '').localeCompare(b.time || ''))
   }, [isSingleDay, activeEmployee, effectiveStart])
 
-  // Single-day matrix: backend returns paginated rows (already grouped by bill_item_id)
-  const singleDayMatrix = isSingleDay ? dailyTimeline : []
-  const matrixTotal = dailyTimelineTotal
+  // Single-day matrix: the backend returns every row (grouped by bill_item_id); this page of them is shown.
+  const matrixTotal = dailyTimeline.length
   const matrixTotalPages = Math.max(1, Math.ceil(matrixTotal / matrixPageSize))
   const matrixPageSafe = Math.min(matrixPage, matrixTotalPages)
+  const singleDayMatrix = useMemo(
+    () => (isSingleDay ? dailyTimeline.slice((matrixPageSafe - 1) * matrixPageSize, matrixPageSafe * matrixPageSize) : []),
+    [isSingleDay, dailyTimeline, matrixPageSafe, matrixPageSize]
+  )
 
   const toggleBill = (billNumber) => {
     setExpandedBills((prev) => {
