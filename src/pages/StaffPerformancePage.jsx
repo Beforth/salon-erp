@@ -28,6 +28,7 @@ import { MultiBarChart } from '@/components/charts'
 import { BranchColorDot } from '@/components/ui/branch-color-dot'
 import { toast } from 'sonner'
 import { PagedBody } from '@/components/ui/pager'
+import BillPreviewDialog from '@/components/BillPreviewDialog'
 import { SelectField } from '@/components/ui/select-field'
 import { useCan } from '@/lib/permissions'
 import { rangeFor } from '@/components/reports/reportRange'
@@ -47,6 +48,11 @@ function StaffPerformancePage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
+  // Bills open in a modal here instead of leaving the page. Managers see each service on its own line by default.
+  const [previewBill, setPreviewBill] = useState(null)
+  const [dailyView, setDailyView] = useState(() => localStorage.getItem('staffPerf.dailyView') || (user?.role === 'manager' ? 'list' : 'chips'))
+  const pickView = (v) => { setDailyView(v); localStorage.setItem('staffPerf.dailyView', v) }
+  const openBill = (id) => { if (id) setPreviewBill(id) }
 
   const defaultRange = useMemo(getDefaultDateRange, [])
   const [filters, setFilters] = useFilterParams({
@@ -375,6 +381,7 @@ function StaffPerformancePage() {
 
   return (
     <div className="space-y-6">
+      <BillPreviewDialog billId={previewBill} returnTo={buildReturnTo(location)} onClose={() => setPreviewBill(null)} />
       <div>
         <h1 className="text-2xl font-bold text-foreground">Staff Performance</h1>
         <p className="text-muted-foreground">
@@ -910,6 +917,13 @@ function StaffPerformancePage() {
                   <CardDescription>
                     {activeEmployee.employee_name} &bull; {effectiveStart}{effectiveStart !== effectiveEnd ? ` to ${effectiveEnd}` : ''}
                   </CardDescription>
+                  {!isSingleDay && (
+                    <div role="group" aria-label="How services are shown" className="mt-2 inline-flex rounded-md border p-0.5 text-xs">
+                      {[['list', 'One by one'], ['chips', 'Compact']].map(([v, label]) => (
+                        <button key={v} type="button" aria-pressed={dailyView === v} onClick={() => pickView(v)} className={`rounded px-2.5 py-1 ${dailyView === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>{label}</button>
+                      ))}
+                    </div>
+                  )}
                 </CardHeader>
                 <CardContent>
                   {isSingleDay && singleDayServicesByTime.length > 0 ? (
@@ -930,7 +944,7 @@ function StaffPerformancePage() {
                           <TableRow
                             key={i}
                             className={`cursor-pointer hover:bg-primary/5 ${isProduct ? 'bg-green-50/50' : ''}`}
-                            onClick={() => s.bill_id && navigate(`/bills/${s.bill_id}?returnTo=${encodeURIComponent(buildReturnTo(location))}`)}
+                            onClick={() => openBill(s.bill_id)}
                             title={[s.bill_number && `Bill: ${s.bill_number}`, s.book_number && `Book: ${s.book_number}`].filter(Boolean).join(' · ') || undefined}
                           >
                             <TableCell className="font-medium">
@@ -1012,6 +1026,29 @@ function StaffPerformancePage() {
                             </TableCell>
                             <TableCell>{day.services_count}</TableCell>
                             <TableCell>
+                              {dailyView === 'list' ? (
+                                <ul className="space-y-1">
+                                  {(day.services || []).map((s, i) => {
+                                    const isProduct = s.item_type === 'product'
+                                    return (
+                                      <li key={i}>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => { e.stopPropagation(); openBill(s.bill_id) }}
+                                          title={[s.bill_number && `Bill: ${s.bill_number}`, s.book_number && `Book: ${s.book_number}`].filter(Boolean).join(' · ') || undefined}
+                                          className="flex w-full items-baseline gap-3 rounded px-1.5 py-0.5 text-left text-sm hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                        >
+                                          <span className="w-12 shrink-0 font-mono text-xs text-muted-foreground">{s.time || ''}</span>
+                                          <span className={`min-w-0 flex-1 ${isProduct ? 'text-green-700' : ''}`}>{s.service_name}</span>
+                                          <span className="shrink-0 text-xs text-muted-foreground">
+                                            {isProduct ? `${formatCurrency(s.sale_amount)} → ${formatCurrency(s.earnings)}` : s.contribution_type === 'full' ? 'Full' : `${s.contribution_percent}%`}
+                                          </span>
+                                        </button>
+                                      </li>
+                                    )
+                                  })}
+                                </ul>
+                              ) : (
                               <div className="flex flex-wrap gap-1">
                                 {(day.services || []).map((s, i) => {
                                   const isProduct = s.item_type === 'product'
@@ -1023,7 +1060,7 @@ function StaffPerformancePage() {
                                     title={[s.bill_number && `Bill: ${s.bill_number}`, s.book_number && `Book: ${s.book_number}`].filter(Boolean).join(' · ') || undefined}
                                     onClick={(e) => {
                                       e.stopPropagation()
-                                      if (s.bill_id) navigate(`/bills/${s.bill_id}?returnTo=${encodeURIComponent(buildReturnTo(location))}`)
+                                      openBill(s.bill_id)
                                     }}
                                   >
                                     {isProduct
@@ -1034,6 +1071,7 @@ function StaffPerformancePage() {
                                   )
                                 })}
                               </div>
+                              )}
                             </TableCell>
                             <TableCell>
                               <div className="flex items-center gap-1">

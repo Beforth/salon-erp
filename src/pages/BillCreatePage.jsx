@@ -1285,6 +1285,10 @@ function BillCreatePage() {
       toast.error('Please select a date for the previous bill')
       return
     }
+    if (billType === 'previous' && billDate > todayStr) {
+      toast.error('The bill date cannot be in the future')
+      return
+    }
 
     const validPayments = payments.filter((p) => parseFloat(p.amount) > 0)
     if (validPayments.length === 0) {
@@ -1401,6 +1405,10 @@ function BillCreatePage() {
     }
     if (billType === 'previous' && !billDate) {
       toast.error('Please select a date for the previous bill')
+      return
+    }
+    if (billType === 'previous' && billDate > todayStr) {
+      toast.error('The bill date cannot be in the future')
       return
     }
 
