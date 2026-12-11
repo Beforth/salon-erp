@@ -35,6 +35,9 @@ import {
 import { toast } from 'sonner'
 import { SelectField } from '@/components/ui/select-field'
 import { useSessionState } from '@/hooks/useSessionState'
+import { useCan } from '@/lib/permissions'
+import DayClosePanel from '@/components/cash/DayClosePanel'
+import PastCloses from '@/components/cash/PastCloses'
 
 const DENOMINATIONS = [
   { value: 2000, label: '₹2000' },
@@ -53,7 +56,10 @@ function CashReconciliationPage() {
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
-  const canSeeRevenue = isOwner
+  const can = useCan()
+  // Cash figures (opening, expected, difference) are for cash.admin holders, the owner by default.
+  // Everyone else counts blind: they enter what is in the drawer and never see what it should be.
+  const canSeeRevenue = can('cash.admin')
 
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
   const [selectedBranch, setSelectedBranch] = useSessionState('cash.branch', user?.branchId || '')
@@ -95,7 +101,10 @@ function CashReconciliationPage() {
     mutationFn: cashService.recordReconciliation,
     onSuccess: (data) => {
       const result = data.data
-      if (result.status === 'balanced') {
+      queryClient.invalidateQueries({ queryKey: ['cash-closes'] })
+      if (!canSeeRevenue) {
+        toast.success('Cash count submitted')
+      } else if (result.status === 'balanced') {
         toast.success('Cash drawer balanced successfully!')
       } else if (result.status === 'surplus') {
         toast.warning(`Cash surplus of ${formatCurrency(result.difference)} recorded`)
@@ -174,7 +183,7 @@ function CashReconciliationPage() {
   }
 
   const actualCash = calculateTotalCash()
-  const difference = summary ? actualCash - summary.expected_cash : 0
+  const difference = summary?.expected_cash != null ? actualCash - summary.expected_cash : 0
 
   return (
     <div className="space-y-6">
@@ -191,7 +200,7 @@ function CashReconciliationPage() {
           </Button>
           <Button onClick={() => setShowReconcileModal(true)}>
             <Calculator className="h-4 w-4 mr-2" />
-            Count Cash
+            {summary?.close ? 'Recount Cash' : 'Count Cash'}
           </Button>
         </div>
       </div>
@@ -259,6 +268,11 @@ function CashReconciliationPage() {
                       <p className="text-2xl font-bold text-gray-700">
                         {formatCurrency(summary.opening_balance || 0)}
                       </p>
+                      {summary.opening?.uncounted_days > 0 && (
+                        <p className="mt-1 text-xs text-amber-700">
+                          Last counted {summary.opening.last_count?.date}. Includes {formatCurrency(summary.opening.carried_forward)} from {summary.opening.uncounted_days} uncounted day{summary.opening.uncounted_days === 1 ? '' : 's'}.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </CardContent>
@@ -335,6 +349,8 @@ function CashReconciliationPage() {
           </div>
 
           {/* Payment Breakdown & Cash Flow - owner only */}
+          {summary.close && <DayClosePanel close={summary.close} showFigures={canSeeRevenue} />}
+
           {canSeeRevenue && <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card>
               <CardHeader>
@@ -517,6 +533,17 @@ function CashReconciliationPage() {
         </>
       )}
 
+      {canSeeRevenue && (
+        <PastCloses
+          branchId={selectedBranch || user?.branchId}
+          onOpenDay={(c) => {
+            setSelectedDate(c.date)
+            if (isOwner) setSelectedBranch(c.branch_id)
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+          }}
+        />
+      )}
+
       {/* Cash Count Modal */}
       <Dialog open={showReconcileModal} onOpenChange={setShowReconcileModal}>
         <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
@@ -561,6 +588,7 @@ function CashReconciliationPage() {
                 <span>Total Counted</span>
                 <span className="font-bold text-lg">{formatCurrency(actualCash)}</span>
               </div>
+              {canSeeRevenue && <>
               <div className="flex justify-between text-sm">
                 <span>Expected</span>
                 <span>{formatCurrency(summary?.expected_cash || 0)}</span>
@@ -600,6 +628,10 @@ function CashReconciliationPage() {
                   <CheckCircle className="h-4 w-4 mr-2" />
                   Cash Balanced
                 </Badge>
+              )}
+              </>}
+              {summary?.close && (
+                <p className="text-xs text-amber-700">This day was already counted by {summary.close.counted_by || 'someone'}. Submitting replaces that count.</p>
               )}
             </div>
 
