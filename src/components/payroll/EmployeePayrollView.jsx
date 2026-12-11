@@ -533,9 +533,10 @@ export default function EmployeePayrollView() {
               {!inc ? <p className="text-sm text-muted-foreground">No incentive applies to this person.</p> : (
                 <div className="space-y-3">
                   {inc.paid_out && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">This month's incentive was already paid out from the incentives screen, so it is not added again here.</p>}
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     <Mini label="Incentive" value={formatCurrency(inc.incentive)} />
                     <Mini label="Punctuality reward" value={formatCurrency(inc.punctuality)} />
+                    <Mini label="Star points" value={inc.total_stars} />
                     <Mini label="Services done" value={inc.service_count} />
                     <Mini label="Revenue credited" value={formatCurrency(inc.service_revenue)} />
                   </div>

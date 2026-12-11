@@ -55,27 +55,33 @@ function StaffPerformancePage() {
   const openBill = (id) => { if (id) setPreviewBill(id) }
 
   const defaultRange = useMemo(getDefaultDateRange, [])
+  // Everything the user picks lives in the URL, so a reload or a shared link shows the same screen.
+  // Dates default to '' here and fall back to the default range below, so a picked date is always written to the URL
+  // (the default range moves every day, and would otherwise be dropped from the link).
   const [filters, setFilters] = useFilterParams({
     mode: 'range',
-    startDate: defaultRange.start_date,
-    endDate: defaultRange.end_date,
-    singleDate: defaultRange.end_date,
+    startDate: '',
+    endDate: '',
+    singleDate: '',
     branch: '',
     employee: '',
+    focus: '',
   })
   const filterMode = filters.mode
-  const startDate = filters.startDate
-  const endDate = filters.endDate
-  const singleDate = filters.singleDate
+  const startDate = filters.startDate || defaultRange.start_date
+  const endDate = filters.endDate || defaultRange.end_date
+  const singleDate = filters.singleDate || defaultRange.end_date
   const selectedBranch = filters.branch
   const selectedEmployee = filters.employee
-  const setFilterMode = (v) => setFilters({ mode: v })
-  const setStartDate = (v) => setFilters({ startDate: v })
-  const setEndDate = (v) => setFilters({ endDate: v })
-  const setSingleDate = (v) => setFilters({ singleDate: v })
-  const setSelectedBranch = (v) => setFilters({ branch: v })
-  const setSelectedEmployee = (v) => setFilters({ employee: v })
-  const [activeEmployeeId, setActiveEmployeeId] = useState(null)
+  const activeEmployeeId = filters.focus || null
+  // One call per change (router updates are not queued), and the dates in use are pinned into the link with it.
+  const update = (changes) => setFilters({ startDate, endDate, singleDate, ...changes })
+  const setFilterMode = (v) => update({ mode: v })
+  const setStartDate = (v) => update({ startDate: v })
+  const setEndDate = (v) => update({ endDate: v })
+  const setSingleDate = (v) => update({ singleDate: v })
+  const setSelectedBranch = (v) => update({ branch: v })
+  const setActiveEmployeeId = (v) => update({ focus: v || '' })
   const [editingGoal, setEditingGoal] = useState(false)
   const [goalValue, setGoalValue] = useState('')
   const [matrixPage, setMatrixPage] = useState(1)
@@ -185,8 +191,7 @@ function StaffPerformancePage() {
   const incentiveByEmployeeAll = incentiveReport.by_employee || []
 
   const handleBranchChange = (branchId) => {
-    setFilters({ branch: branchId, employee: '' })
-    setActiveEmployeeId(null)
+    update({ branch: branchId, employee: '', focus: '' })
   }
 
   const employees = performanceData?.data?.employees || []
@@ -476,8 +481,7 @@ function StaffPerformancePage() {
                 className="h-9 px-3 border rounded-md border-input min-w-[200px] text-sm"
                 value={selectedEmployee}
                 onChange={(e) => {
-                  setSelectedEmployee(e.target.value)
-                  setActiveEmployeeId(e.target.value || null)
+                  update({ employee: e.target.value, focus: e.target.value })
                 }}
                 disabled={isOwner && !selectedBranch}
               >
