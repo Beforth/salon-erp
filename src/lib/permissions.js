@@ -17,6 +17,12 @@ export function useCan() {
   return useCallback((...keys) => can(user, ...keys), [user])
 }
 
+/** Payroll amounts (salary, incentives, fines, advances, net pay) are for the owner and developer only. */
+export function useCanSeePayrollMoney() {
+  const user = useSelector((state) => state.auth.user)
+  return isSuperRole(user?.role)
+}
+
 // First match wins, so list the more specific paths first. Paths not listed
 // (dashboards, profile, onboarding) are open to every signed-in user.
 const ROUTE_RULES = [
