@@ -33,8 +33,8 @@ function ShiftAssignmentsPage() {
   const assignments = assignmentsData?.data || []
 
   const { data: allUsersData } = useQuery({
-    queryKey: ['users', { role: 'employee,manager,cashier' }],
-    queryFn: () => userService.getUsers({ role: 'employee,manager,cashier', limit: 500 }),
+    queryKey: ['users', { role: 'employee,manager,cashier', is_active: 'true' }],
+    queryFn: () => userService.getUsers({ role: 'employee,manager,cashier', is_active: 'true', limit: 500 }),
   })
   const employees = allUsersData?.data || []
 

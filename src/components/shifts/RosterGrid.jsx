@@ -146,8 +146,8 @@ export default function RosterGrid({ branchId }) {
   const shiftById = useMemo(() => new Map((shiftsData?.data || []).map((s) => [s.id, s])), [shiftsData])
 
   const { data: usersData, isLoading: usersLoading } = useQuery({
-    queryKey: ['users', { role: 'employee,manager,cashier', branch_id: branchId || undefined }],
-    queryFn: () => userService.getUsers({ role: 'employee,manager,cashier', branch_id: branchId || undefined, limit: 500 }),
+    queryKey: ['users', { role: 'employee,manager,cashier', branch_id: branchId || undefined, is_active: 'true' }],
+    queryFn: () => userService.getUsers({ role: 'employee,manager,cashier', branch_id: branchId || undefined, is_active: 'true', limit: 500 }),
   })
   // Only staff with an employee profile can be scheduled (the API rejects managers/cashiers without one).
   const allEmployees = useMemo(() => (usersData?.data || []).filter((u) => u.employee_details), [usersData])

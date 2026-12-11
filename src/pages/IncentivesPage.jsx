@@ -57,8 +57,8 @@ export default function IncentivesPage() {
 
   // Employees for filter
   const { data: employeesData } = useQuery({
-    queryKey: ['employees'],
-    queryFn: () => userService.getUsers({ role: 'employee' }),
+    queryKey: ['employees', 'active'],
+    queryFn: () => userService.getUsers({ role: 'employee', is_active: 'true' }),
     enabled: activeTab === 'report',
   })
   const employees = employeesData?.data || []
