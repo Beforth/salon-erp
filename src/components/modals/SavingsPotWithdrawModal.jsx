@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { formatCurrency } from '@/lib/utils'
 import { savingsPotService } from '@/services/savingsPot.service'
+import { useCanSeeSavingsMoney } from '@/lib/permissions'
 
 function nowLocal() {
   const d = new Date()
@@ -16,6 +17,7 @@ function nowLocal() {
 }
 
 export default function SavingsPotWithdrawModal({ open, onOpenChange, pot }) {
+  const showMoney = useCanSeeSavingsMoney()
   const queryClient = useQueryClient()
   const [formData, setFormData] = useState({
     amount: '',
@@ -43,7 +45,7 @@ export default function SavingsPotWithdrawModal({ open, onOpenChange, pot }) {
   const handleSubmit = () => {
     const amount = Number(formData.amount)
     if (!amount || amount <= 0) return toast.error('Enter a valid amount')
-    if (pot && amount > pot.balance) return toast.error('Amount exceeds balance')
+    if (pot && pot.balance != null && amount > pot.balance) return toast.error('Amount exceeds balance')
     if (!formData.person_name.trim()) return toast.error('Person name is required')
     mutation.mutate({ ...formData, amount })
   }
@@ -60,10 +62,12 @@ export default function SavingsPotWithdrawModal({ open, onOpenChange, pot }) {
         </DialogHeader>
         <div className="space-y-4 py-2">
           <div className="bg-gray-50 rounded-lg p-3 space-y-1 text-sm">
-            <div className="flex justify-between">
-              <span className="text-gray-500">Current Balance</span>
-              <span className="font-semibold">{formatCurrency(pot.balance)}</span>
-            </div>
+            {showMoney && (
+              <div className="flex justify-between">
+                <span className="text-gray-500">Current Balance</span>
+                <span className="font-semibold">{formatCurrency(pot.balance)}</span>
+              </div>
+            )}
             {pot.account_number && (
               <div className="flex justify-between">
                 <span className="text-gray-500">Pot Number</span>
@@ -76,7 +80,7 @@ export default function SavingsPotWithdrawModal({ open, onOpenChange, pot }) {
                 <span>{new Date(pot.maturity_date).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}</span>
               </div>
             )}
-            {formData.amount && (
+            {showMoney && formData.amount && (
               <div className="flex justify-between border-t pt-1 mt-1">
                 <span className="text-gray-500">Remaining</span>
                 <span className={remaining < 0 ? 'text-red-600 font-semibold' : 'font-semibold'}>{formatCurrency(Math.max(0, remaining))}</span>
@@ -91,7 +95,7 @@ export default function SavingsPotWithdrawModal({ open, onOpenChange, pot }) {
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
               placeholder="10000"
-              max={pot.balance}
+              max={pot.balance ?? undefined}
             />
           </div>
           <div>

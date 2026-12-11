@@ -14,10 +14,11 @@ import SavingsPotWithdrawModal from '@/components/modals/SavingsPotWithdrawModal
 import SavingsPotHistoryModal from '@/components/modals/SavingsPotHistoryModal'
 import SavingsPotPersonModal from '@/components/modals/SavingsPotPersonModal'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
-import { useCan } from '@/lib/permissions'
+import { useCan, useCanSeeSavingsMoney } from '@/lib/permissions'
 import Can from '@/components/auth/Can'
+import { useSessionState } from '@/hooks/useSessionState'
 
-function PotCard({ pot, onWithdraw, onHistory, onEdit, onDelete, canEdit, canDelete }) {
+function PotCard({ pot, onWithdraw, onHistory, onEdit, onDelete, canEdit, canDelete, showMoney }) {
   const getProgressPercent = (balance, target) => {
     if (!target || target === 0) return 0
     return Math.min(100, Math.round((balance / target) * 100))
@@ -53,7 +54,7 @@ function PotCard({ pot, onWithdraw, onHistory, onEdit, onDelete, canEdit, canDel
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div>
+        {showMoney && <div>
           <div className="flex justify-between text-sm mb-1">
             <span className="text-gray-500">Balance</span>
             <span className="font-semibold">{formatCurrency(pot.balance)}</span>
@@ -66,7 +67,7 @@ function PotCard({ pot, onWithdraw, onHistory, onEdit, onDelete, canEdit, canDel
             <div className="bg-primary rounded-full h-2 transition-all" style={{ width: `${progress}%` }} />
           </div>
           <p className="text-xs text-gray-400 mt-1">{progress}% of target</p>
-        </div>
+        </div>}
         <div className="text-sm text-gray-500 space-y-0.5">
           {pot.duration_months && <p>Duration: {pot.duration_months} months</p>}
           {pot.start_date && <p>Started: {formatDate(pot.start_date)}</p>}
@@ -99,6 +100,7 @@ function PotCard({ pot, onWithdraw, onHistory, onEdit, onDelete, canEdit, canDel
 export default function SavingsPotsPage() {
   const { user } = useSelector((state) => state.auth)
   const isOwner = user?.role === 'owner' || user?.role === 'developer'
+  const showMoney = useCanSeeSavingsMoney()
   const can = useCan()
   const canManagePots = can('savings.manage')
   const canAdminPots = can('savings.admin')
@@ -113,7 +115,7 @@ export default function SavingsPotsPage() {
   const [editPerson, setEditPerson] = useState(null)
   const [selectedPot, setSelectedPot] = useState(null)
   const [showReminders, setShowReminders] = useState(true)
-  const [expandedPersons, setExpandedPersons] = useState({})
+  const [expandedPersons, setExpandedPersons] = useSessionState('savings.expanded', {})
   const [depositPersonId, setDepositPersonId] = useState(null)
   const [depositPersonName, setDepositPersonName] = useState('')
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
@@ -254,7 +256,7 @@ export default function SavingsPotsPage() {
                   <ul className="text-sm text-amber-700 mt-1 space-y-0.5">
                     {reminders.map((pot) => (
                       <li key={pot.pot_id}>
-                        <span className="font-medium">{pot.name}</span> — {formatCurrency(pot.balance)} balance, matures {formatDate(pot.maturity_date)}
+                        <span className="font-medium">{pot.name}</span> — {showMoney ? `${formatCurrency(pot.balance)} balance, ` : ''}matures {formatDate(pot.maturity_date)}
                       </li>
                     ))}
                   </ul>
@@ -346,6 +348,7 @@ export default function SavingsPotsPage() {
                             onDelete={handleDeletePot}
                             canEdit={canManagePots}
                             canDelete={canAdminPots}
+                            showMoney={showMoney}
                           />
                         ))}
                       </div>
@@ -395,6 +398,7 @@ export default function SavingsPotsPage() {
                         onDelete={handleDeletePot}
                         canEdit={canManagePots}
                         canDelete={canAdminPots}
+                            showMoney={showMoney}
                       />
                     ))}
                   </div>

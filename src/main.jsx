@@ -11,18 +11,19 @@ import PwaUpdatePrompt from './components/PwaUpdatePrompt'
 import './styles/globals.css'
 
 // Data in this app changes from many places (billing, check-ins, the biometric machine, other devices),
-// so cached lists must not linger:
-//  - any successful write refreshes every query (open pages refetch now, the rest on their next visit);
-//  - data older than 15 s is refetched when a page is opened again or the window regains focus.
+// so cached lists must not linger, but every screen must not reload at once either:
+//  - a successful write marks every query stale without refetching it. The screen that saved refreshes
+//    its own data (each mutation invalidates its keys); every other screen reloads when next opened;
+//  - data older than 60 s is refetched when a page is opened again or the window regains focus.
 const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onSuccess: () => {
-      queryClient.invalidateQueries()
+      queryClient.invalidateQueries({ refetchType: 'none' })
     },
   }),
   defaultOptions: {
     queries: {
-      staleTime: 1000 * 15,
+      staleTime: 1000 * 60,
       refetchOnWindowFocus: true,
       refetchOnReconnect: true,
       retry: 1,

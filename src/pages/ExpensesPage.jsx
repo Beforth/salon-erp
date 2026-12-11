@@ -84,7 +84,7 @@ function ExpensesPage() {
   const searchRef = useRef(null)
 
   // Tab state
-  const [activeTab, setActiveTab] = useState('expenses')
+  const [activeTab, setActiveTab] = useSessionState('expenses.tab', 'expenses')
 
   // Filter state
   const [search, setSearch] = useSessionState('expenses.search', '')

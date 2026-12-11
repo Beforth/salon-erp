@@ -11,8 +11,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatCurrency, formatTime, formatDateStored } from '@/lib/utils'
 import { savingsPotService } from '@/services/savingsPot.service'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
+import { useCanSeeSavingsMoney } from '@/lib/permissions'
 
 export default function SavingsPotHistoryModal({ open, onOpenChange, pot, canManage = false }) {
+  const showMoney = useCanSeeSavingsMoney()
   const queryClient = useQueryClient()
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -91,10 +93,12 @@ export default function SavingsPotHistoryModal({ open, onOpenChange, pot, canMan
           <DialogTitle>History — {pot.name}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4">
-          <div className="flex items-center justify-between bg-gray-50 rounded-lg p-3">
-            <span className="text-sm text-gray-500">Current Balance</span>
-            <span className="font-semibold text-lg">{formatCurrency(pot.balance)}</span>
-          </div>
+          {showMoney && (
+            <div className="flex items-center justify-between bg-gray-50 rounded-lg p-3">
+              <span className="text-sm text-gray-500">Current Balance</span>
+              <span className="font-semibold text-lg">{formatCurrency(pot.balance)}</span>
+            </div>
+          )}
 
           <div className="flex gap-2 items-end">
             <div className="flex-1">

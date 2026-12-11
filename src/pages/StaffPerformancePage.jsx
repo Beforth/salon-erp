@@ -8,7 +8,7 @@ import { branchService } from '@/services/branch.service'
 import { userService } from '@/services/user.service'
 import { incentiveService } from '@/services/incentive.service'
 import { employeeIncentiveService } from '@/services/employeeIncentive.service'
-import StaffIncentivesSection, { monthYearFromDate, monthLabel } from '@/components/StaffIncentivesSection'
+import StaffIncentivesSection, { monthYearFromDate, rangeLabel } from '@/components/StaffIncentivesSection'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -146,15 +146,19 @@ function StaffPerformancePage() {
   })
 
   const { data: staffIncentiveData } = useQuery({
+    // Only the selected dates, keyed like StaffIncentivesSection so both share one request.
     queryKey: ['employee-incentives', {
       year: staffIncentivePeriod?.year,
       month: staffIncentivePeriod?.month,
       branchId: effectiveBranch || null,
+      startDate: effectiveStart,
+      endDate: effectiveEnd,
     }],
     queryFn: () =>
       employeeIncentiveService.list({
         year: staffIncentivePeriod.year,
         month: staffIncentivePeriod.month,
+        ...(effectiveStart && effectiveEnd ? { start_date: effectiveStart, end_date: effectiveEnd } : {}),
         ...(effectiveBranch ? { branchId: effectiveBranch } : {}),
       }),
     enabled: canSeeFinancials && !!staffIncentivePeriod,
@@ -1134,8 +1138,8 @@ function StaffPerformancePage() {
                         <CardContent className="pt-5 pb-4 text-center">
                           <div className="text-xs text-muted-foreground mb-1">Staff Incentives</div>
                           <div className="text-2xl font-bold text-primary">{formatCurrency(totals.staffIncentives || staffIncentiveTotal || 0)}</div>
-                          {staffIncentivePeriod && (
-                            <div className="text-xs text-muted-foreground mt-0.5">{monthLabel(staffIncentivePeriod.year, staffIncentivePeriod.month)}</div>
+                          {effectiveStart && effectiveEnd && (
+                            <div className="text-xs text-muted-foreground mt-0.5">{rangeLabel(effectiveStart, effectiveEnd)}</div>
                           )}
                         </CardContent>
                       </Card>

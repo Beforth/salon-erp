@@ -8,8 +8,10 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { savingsPotService } from '@/services/savingsPot.service'
+import { useCanSeeSavingsMoney } from '@/lib/permissions'
 
 export default function SavingsPotModal({ open, onOpenChange, editPot }) {
+  const showMoney = useCanSeeSavingsMoney()
   const queryClient = useQueryClient()
   const [formData, setFormData] = useState({
     name: '',
@@ -23,6 +25,7 @@ export default function SavingsPotModal({ open, onOpenChange, editPot }) {
   const { data: personsData } = useQuery({
     queryKey: ['savings-pot-persons'],
     queryFn: () => savingsPotService.getPersons(),
+    enabled: open, // the dialog stays mounted while closed; load the list only when it opens
   })
   const persons = personsData?.data || []
 
@@ -99,7 +102,7 @@ export default function SavingsPotModal({ open, onOpenChange, editPot }) {
               placeholder="Enter account number"
             />
           </div>
-          <div>
+          {showMoney && <div>
             <Label>Target Amount</Label>
             <Input
               type="number"
@@ -107,7 +110,7 @@ export default function SavingsPotModal({ open, onOpenChange, editPot }) {
               onChange={(e) => setFormData({ ...formData, target_amount: e.target.value })}
               placeholder="100000"
             />
-          </div>
+          </div>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label>Duration (months)</Label>

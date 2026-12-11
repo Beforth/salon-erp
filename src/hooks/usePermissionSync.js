@@ -11,8 +11,13 @@ export function usePermissionSync() {
 
   useEffect(() => {
     let active = true
+    // At most once a minute, however often the window regains focus (clicking back from DevTools,
+    // another app or another tab each fires "focus"). The app loads the user on start, so the clock starts now.
+    let last = Date.now()
     const refresh = async () => {
       if (document.visibilityState !== 'visible') return
+      if (Date.now() - last < REFRESH_MS) return
+      last = Date.now()
       try {
         const res = await authService.me()
         if (!active || !res?.data) return
