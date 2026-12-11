@@ -11,6 +11,7 @@ import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
 import { arrival, clockHours, duration } from '@/lib/attendanceGrid'
 import { confirmAction } from '@/lib/dialogs'
+import { useCanSeePayrollMoney } from '@/lib/permissions'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const errText = (e) => e?.response?.data?.error?.message || e?.message || 'Something went wrong'
@@ -214,6 +215,9 @@ const DAY_ROWS = [
   ['Notes', (r) => r.notes && <span title={r.notes} className="block truncate px-1 text-[10px] text-muted-foreground">{r.notes}</span>],
 ]
 
+// Rows that are money, shown to the owner and developer only.
+const MONEY_ROWS = new Set(['Late fine'])
+
 // What the sticky "Total" column shows for a row; rows not listed stay empty.
 const HOUR_TOTALS = { 'Late cut hrs': 'late_hours', 'Penalty hrs': 'penalty_hours', Hours: 'hours' }
 function rowTotal(label, rows, shortHours) {
@@ -237,16 +241,16 @@ function rowTotal(label, rows, shortHours) {
   return days ? <span className="text-red-600">{days} {days === 1 ? 'day' : 'days'}</span> : ''
 }
 
-function lateSummary({ changed, skipped, check, totals: { before, after } }) {
+function lateSummary({ changed, skipped, check, totals: { before, after } }, showMoney) {
   const list = (dates) => dates.map(short).join(', ')
   return [
     `${changed.length} day(s) will change: ${list(changed.map((d) => d.date))}.`,
     `Penalty hours (cuts pay): ${clockHours(before.penalty_hours)} → ${clockHours(after.penalty_hours)}.`,
-    `Late fine (cuts pay): ${formatCurrency(before.late_amount)} → ${formatCurrency(after.late_amount)}.`,
+    showMoney && `Late fine (cuts pay): ${formatCurrency(before.late_amount)} → ${formatCurrency(after.late_amount)}.`,
     `Late cut hours (record only, pay unchanged): ${clockHours(before.late_hours)} → ${clockHours(after.late_hours)}.`,
     `Hours counted (check-in to system check-out): ${clockHours(before.hours)} → ${clockHours(after.hours)}.`,
     `Overtime hours: ${clockHours(before.overtime_hours)} → ${clockHours(after.overtime_hours)}.`,
-    `Shift completion fine (cuts pay): ${formatCurrency(before.short_amount)} → ${formatCurrency(after.short_amount)}.`,
+    showMoney && `Shift completion fine (cuts pay): ${formatCurrency(before.short_amount)} → ${formatCurrency(after.short_amount)}.`,
     `Shift completion hours (cut pay): ${clockHours(before.short_hours)} → ${clockHours(after.short_hours)}.`,
     `Half days: ${before.half_day} → ${after.half_day}.`,
     check.length && `Over 3 hours late, maybe a missed punch: ${list(check)}. Cancel and fix those dates first if wrong.`,
@@ -328,6 +332,7 @@ function WorkingHours({ row, employeeId, data, rows, onSaved }) {
 
 /** Previews what the shift late rules give for this cycle, and saves it only after a yes. */
 function ApplyLateRules({ cycleId, employeeId, onSaved }) {
+  const showMoney = useCanSeePayrollMoney()
   const run = useMutation({
     mutationFn: async () => {
       const preview = (await payrollService.lateRules(cycleId, employeeId, true)).data
@@ -336,7 +341,7 @@ function ApplyLateRules({ cycleId, employeeId, onSaved }) {
         toast.info(`Nothing to change.${left}`)
         return false
       }
-      if (!(await confirmAction({ title: 'Apply shift rules?', description: <span className="block max-h-72 overflow-y-auto whitespace-pre-line">{lateSummary(preview)}</span>, confirmLabel: 'Apply', variant: 'default' }))) return false
+      if (!(await confirmAction({ title: 'Apply shift rules?', description: <span className="block max-h-72 overflow-y-auto whitespace-pre-line">{lateSummary(preview, showMoney)}</span>, confirmLabel: 'Apply', variant: 'default' }))) return false
       await payrollService.lateRules(cycleId, employeeId, false)
       return true
     },
@@ -408,7 +413,8 @@ function FillMissedCheckouts({ cycleId, employeeId, onSaved }) {
 }
 
 /** The cycle as a grid, like the monthly register: a column per date, a row per figure. */
-function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours }) {
+function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours, showMoney }) {
+  const dayRows = showMoney ? DAY_ROWS : DAY_ROWS.filter(([label]) => !MONEY_ROWS.has(label))
   const billByDate = new Map(lastBills.map((b) => [b.date, b]))
   // Shown even on dates with no attendance: a bill there points to a missed punch.
   const billCell = (date) => {
@@ -431,7 +437,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours }) {
   return (
     <div className="space-y-2">
       <p className="text-right text-xs text-muted-foreground">
-        {clockHours(rows.reduce((n, r) => n + countedMin(r), 0) / 60)} h · Overtime {clockHours(rows.reduce((n, r) => n + overMin(r), 0) / 60)} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h · Short fine {formatCurrency(total(rows, 'short_deduct_amount'))} · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days · Late fine {formatCurrency(total(rows, 'late_amount'))} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
+        {clockHours(rows.reduce((n, r) => n + countedMin(r), 0) / 60)} h · Overtime {clockHours(rows.reduce((n, r) => n + overMin(r), 0) / 60)} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h{showMoney && ` · Short fine ${formatCurrency(total(rows, 'short_deduct_amount'))}`} · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days{showMoney && ` · Late fine ${formatCurrency(total(rows, 'late_amount'))}`} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
       </p>
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full table-fixed border-collapse text-center text-[11px]" style={{ minWidth: 112 + 80 + columns.length * 52 }}>
@@ -453,7 +459,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours }) {
             </tr>
           </thead>
           <tbody>
-            {DAY_ROWS.map(([label, cell]) => (
+            {dayRows.map(([label, cell]) => (
               <tr key={label} className="group border-t">
                 <th className="sticky left-0 z-10 border-r-2 bg-card px-2 py-2 text-right text-xs font-normal group-hover:bg-blue-100 group-hover:font-semibold">{label}</th>
                 {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums group-hover:bg-blue-100 ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : billCell(c.date)}</td>)}
@@ -491,6 +497,7 @@ export default function EmployeePayrollView() {
   const row = data?.pay_row
   const rows = useMemo(() => data?.days || [], [data])
   const [edit, setEdit] = useState(null)
+  const showMoney = useCanSeePayrollMoney()
   const locked = data?.cycle.status === 'paid'
   const openDay = ({ date, r }) => setEdit(r ? { ...r, name: data.employee.name } : { employee_id: employeeId, name: data.employee.name, date, kind: 'unmarked' })
   const refresh = () => { qc.invalidateQueries({ queryKey: ['payroll-employee', cycleId, employeeId] }); onChanged?.() }
@@ -508,7 +515,7 @@ export default function EmployeePayrollView() {
         {isLoading ? <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>
           : error ? <p role="alert" className="py-10 text-center text-sm text-destructive">{errText(error)}</p> : (
           <div className="space-y-6">
-            {row && <PaySummary row={row} />}
+            {showMoney && row && <PaySummary row={row} />}
             <WorkingHours row={row} employeeId={employeeId} data={data} rows={rows} onSaved={() => { refresh(); qc.invalidateQueries({ queryKey: ['staff'] }) }} />
             <Section title="Attendance, day by day" hint={locked ? 'This cycle is paid, so attendance cannot be changed here.' : 'Shift, and when the person actually came and went. Click any date to change it.'}>
               {!locked && (
@@ -518,9 +525,10 @@ export default function EmployeePayrollView() {
                   <ApplyLateRules cycleId={cycleId} employeeId={employeeId} onSaved={refresh} />
                 </div>
               )}
-              <DayGrid shortHours={row?.short_hours} rows={rows} lastBills={data.last_bills} from={data.cycle.period_start} to={data.cycle.period_end} onEdit={locked ? undefined : openDay} />
+              <DayGrid showMoney={showMoney} shortHours={row?.short_hours} rows={rows} lastBills={data.last_bills} from={data.cycle.period_start} to={data.cycle.period_end} onEdit={locked ? undefined : openDay} />
             </Section>
 
+            {showMoney && <>
             <Section title="Incentives and punctuality reward" hint={inc ? `Worked out for ${MONTHS[inc.month - 1]} ${inc.year}, the month this cycle ends in.` : undefined}>
               {!inc ? <p className="text-sm text-muted-foreground">No incentive applies to this person.</p> : (
                 <div className="space-y-3">
@@ -577,6 +585,7 @@ export default function EmployeePayrollView() {
             <Section title="Advances" hint="Advances stay on record. Pick how much of each to take back from this salary.">
               <Advances cycleId={cycleId} employeeId={employeeId} advances={data.advances} locked={data.cycle.status === 'paid'} onSaved={refresh} />
             </Section>
+            </>}
           </div>
         )}
       {edit && <MarkDayDrawer target={edit} onClose={() => setEdit(null)} onSaved={refresh} />}
