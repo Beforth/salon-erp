@@ -23,6 +23,12 @@ export function useCanSeePayrollMoney() {
   return isSuperRole(user?.role)
 }
 
+/** Savings pot balances and targets are for the owner and developer only. */
+export function useCanSeeSavingsMoney() {
+  const user = useSelector((state) => state.auth.user)
+  return isSuperRole(user?.role)
+}
+
 // First match wins, so list the more specific paths first. Paths not listed
 // (dashboards, profile, onboarding) are open to every signed-in user.
 const ROUTE_RULES = [

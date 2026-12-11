@@ -50,6 +50,21 @@ export function monthYearFromDate(dateStr) {
   return { year: y, month: m }
 }
 
+const shortDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+/** "03 Nov 2026 to 09 Nov 2026", or one date when from and to are the same day. */
+export function rangeLabel(from, to) {
+  if (!from || !to) return ''
+  return from === to ? shortDate(from) : `${shortDate(from)} to ${shortDate(to)}`
+}
+
+/** True when from..to is exactly one whole calendar month. */
+export function isWholeMonth(from, to) {
+  if (!from || !to || from.slice(0, 7) !== to.slice(0, 7) || !from.endsWith('-01')) return false
+  const [y, m] = to.split('-').map(Number)
+  return Number(to.slice(8)) === new Date(Date.UTC(y, m, 0)).getUTCDate()
+}
+
 export function monthLabel(year, month) {
   return new Date(year, month - 1).toLocaleString('default', { month: 'long', year: 'numeric' })
 }
@@ -85,6 +100,12 @@ export default function StaffIncentivesSection({
   const year = embedded ? controlledYear : internalYear
   const month = embedded ? controlledMonth : internalMonth
   const branchId = embedded ? (controlledBranchId || '') : internalBranchId
+  // With from/to dates every figure below is for those days only.
+  const hasRange = !!(startDate && endDate)
+  const periodText = hasRange ? rangeLabel(startDate, endDate) : monthLabel(year, month)
+  const periodWord = hasRange ? 'in these dates' : 'this month'
+  // Paying out is per calendar month, so it is offered only when the dates are one whole month.
+  const canPayFromHere = !hasRange || isWholeMonth(startDate, endDate)
 
   const { data: branchesData } = useQuery({
     queryKey: ['branches'],
@@ -167,8 +188,8 @@ export default function StaffIncentivesSection({
     : toPay.length ? `${toPay.length} employee(s) still to be paid: ${formatCurrency(toPayAmount)}. Amounts follow the bills and attendance as they are now.`
       : 'Everyone with an incentive has been paid.'
 
-  const defaultDescription = embedded
-    ? `Full calendar month ${monthLabel(year, month)} (based on the filter end date). Service stars and earnings in this table are for the entire month, not just the selected date range.`
+  const defaultDescription = hasRange
+    ? `Earnings, stars and incentives of ${periodText} only.`
     : 'Per-employee monthly incentive computed from bills, attendance, and the branch incentive config.'
 
   return (
@@ -177,6 +198,9 @@ export default function StaffIncentivesSection({
         <div className="flex items-start justify-between flex-wrap gap-3">
           <div>
             <CardTitle className="text-base">{title}</CardTitle>
+            <p className="mt-1 inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+              {hasRange ? 'Showing ' : ''}{periodText}
+            </p>
             {showOwnerActions && (
               <CardDescription>{description ?? defaultDescription}</CardDescription>
             )}
@@ -266,9 +290,9 @@ export default function StaffIncentivesSection({
 
         {showOwnerActions && rows.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-gray-50 p-3">
-            <p className="text-sm text-gray-700">{nextStep}</p>
+            <p className="text-sm text-gray-700">{canPayFromHere ? nextStep : `Incentives are paid per whole month. To mark ${monthLabel(year, month)} as paid, pick the full month in the dates.`}</p>
             <div className="flex flex-wrap items-center gap-2">
-              <Button
+              {canPayFromHere && <Button
                 size="sm"
                 onClick={async () => {
                   if (await confirmAction(`Record ${formatCurrency(toPayAmount)} as paid in cash to ${toPay.length} employee(s) for ${monthLabel(year, month)}? This adds expense entries and cannot be undone here.`)) {
@@ -278,7 +302,7 @@ export default function StaffIncentivesSection({
                 disabled={toPay.length === 0 || disburseMutation.isPending}
               >
                 <Wallet className="mr-1 h-3 w-3" /> Mark as paid
-              </Button>
+              </Button>}
             </div>
           </div>
         )}
@@ -290,7 +314,7 @@ export default function StaffIncentivesSection({
         ) : rows.length === 0 ? (
           <div className="text-center text-gray-500 py-8 text-sm">
             {employeeId
-              ? 'No staff incentive data for this employee in the selected month (base salary may not be configured).'
+              ? `No staff incentive data for this employee for ${periodText} (base salary may not be configured).`
               : 'No employees with base salary configured. Set a base salary on the staff form to include an employee in incentive computation.'}
           </div>
         ) : (
@@ -359,10 +383,10 @@ export default function StaffIncentivesSection({
                           <TableCell colSpan={11} className="bg-gray-50">
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 py-3 px-2">
                               <div>
-                                <div className="text-sm font-semibold mb-2">Target &amp; stars</div>
+                                <div className="text-sm font-semibold mb-2">Target &amp; stars <span className="font-normal text-gray-500">· {periodText}</span></div>
                                 <ul className="text-xs space-y-1 text-gray-700">
                                   <li>
-                                    Stars earned this month:{' '}
+                                    Stars earned {periodWord}:{' '}
                                     <strong>{Math.round(Number(r.total_stars || 0))}</strong>
                                     {' '}({r.service_count || 0} service{(r.service_count || 0) === 1 ? '' : 's'})
                                   </li>
@@ -386,7 +410,7 @@ export default function StaffIncentivesSection({
                                         {' '}· tiers from ≥450 stars/month)
                                       </span>
                                     ) : (
-                                      <span className="text-gray-500">No stars recorded this month yet</span>
+                                      <span className="text-gray-500">No stars recorded {periodWord} yet</span>
                                     )}
                                   </li>
                                   <li>Effective salary for daily threshold: {formatCurrency(r.effective_salary ?? 0)}</li>
@@ -408,7 +432,7 @@ export default function StaffIncentivesSection({
                                 </ul>
                                 {(r.daily_breakdown || []).length > 0 && (
                                   <ul className="text-xs space-y-1 text-gray-600 mt-2 max-h-32 overflow-y-auto">
-                                    {r.daily_breakdown.slice(0, 8).map((d) => (
+                                    {r.daily_breakdown.map((d) => (
                                       <li key={d.date}>
                                         {d.date}: {formatCurrency(d.earnings)} / {d.stars}★ → {formatCurrency((d.daily_incentive || 0) + (d.daily_star_incentive || 0))}
                                       </li>

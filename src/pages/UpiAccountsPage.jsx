@@ -16,6 +16,7 @@ import { branchService } from '@/services/branch.service'
 import UpiAccountModal from '@/components/modals/UpiAccountModal'
 import { confirmAction } from '@/lib/dialogs'
 import Can from '@/components/auth/Can'
+import { useSessionState } from '@/hooks/useSessionState'
 
 export default function UpiAccountsPage() {
   const { user } = useSelector((state) => state.auth)
@@ -24,7 +25,7 @@ export default function UpiAccountsPage() {
   const [modalOpen, setModalOpen] = useState(false)
   const [editAccount, setEditAccount] = useState(null)
   const [collectionDate, setCollectionDate] = useState(new Date().toISOString().split('T')[0])
-  const [collectionBranch, setCollectionBranch] = useState(user?.branchId || '')
+  const [collectionBranch, setCollectionBranch] = useSessionState('upi.branch', user?.branchId || '')
 
   const { data: branchesData } = useQuery({
     queryKey: ['branches'],

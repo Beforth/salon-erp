@@ -34,6 +34,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { SelectField } from '@/components/ui/select-field'
+import { useSessionState } from '@/hooks/useSessionState'
 
 const DENOMINATIONS = [
   { value: 2000, label: '₹2000' },
@@ -55,7 +56,7 @@ function CashReconciliationPage() {
   const canSeeRevenue = isOwner
 
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
-  const [selectedBranch, setSelectedBranch] = useState(user?.branchId || '')
+  const [selectedBranch, setSelectedBranch] = useSessionState('cash.branch', user?.branchId || '')
   const [showReconcileModal, setShowReconcileModal] = useState(false)
   const [showDepositModal, setShowDepositModal] = useState(false)
   const [denominations, setDenominations] = useState({})

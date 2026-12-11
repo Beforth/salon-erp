@@ -23,6 +23,8 @@ function clearAuthStorage() {
   localStorage.removeItem('accessToken')
   localStorage.removeItem('refreshToken')
   localStorage.removeItem('user')
+  // Remembered page choices (tabs, filters, branch) belong to the person who signed out.
+  sessionStorage.clear()
 }
 
 function getStoredToken(key) {

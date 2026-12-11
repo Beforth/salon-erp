@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { useSessionState } from '@/hooks/useSessionState'
 import { useSelector } from 'react-redux'
 import { toast } from 'sonner'
 import {
@@ -95,7 +96,8 @@ export default function AttendancePage() {
   const can = useCan()
   const canAct = can('attendance.manage')
 
-  const [branchId, setBranchId] = useState(user?.branchId || '')
+  // Tab, branch, month and filters are remembered for this browser tab, so coming back keeps them.
+  const [branchId, setBranchId] = useSessionState('attendance.branchId', user?.branchId || '')
   const [leaveModal, setLeaveModal] = useState(null) // { employee, reason }
   const [leaveReason, setLeaveReason] = useState('')
   const [punchModal, setPunchModal] = useState(null) // { employee, type }
@@ -107,18 +109,18 @@ export default function AttendancePage() {
   const [editCheckOut, setEditCheckOut] = useState('')
 
   // Calendar states
-  const [activeTab, setActiveTab] = useState('today')
-  const [selectedMonth, setSelectedMonth] = useState(toYearMonth(new Date())) // YYYY-MM
-  const [calendarSubTab, setCalendarSubTab] = useState('sheet')
+  const [activeTab, setActiveTab] = useSessionState('attendance.tab', 'today')
+  const [selectedMonth, setSelectedMonth] = useSessionState('attendance.month', toYearMonth(new Date())) // YYYY-MM
+  const [calendarSubTab, setCalendarSubTab] = useSessionState('attendance.calendarSubTab', 'sheet')
   const [detailDate, setDetailDate] = useState(null)
   const [showDetailModal, setShowDetailModal] = useState(false)
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('')
   const [rosterSearch, setRosterSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useSessionState('attendance.statusFilter', 'all')
   const [rowCursor, setRowCursor] = useState(0)
   const [calendarSearch, setCalendarSearch] = useState('') // "Find employee" on the monthly sheet (filters in the browser)
   const [rosterPage, setRosterPage] = useState(1)
-  const [rosterPageSize, setRosterPageSize] = useState(25)
+  const [rosterPageSize, setRosterPageSize] = useSessionState('attendance.pageSize', 25)
   const [debouncedRosterSearch, setDebouncedRosterSearch] = useState('')
   // Typing waits a moment, then goes to the server as ?search=
   useEffect(() => {
