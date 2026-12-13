@@ -300,7 +300,7 @@ function WorkingHours({ row, employeeId, data, rows, onSaved }) {
   const workedMin = rows.reduce((n, r) => n + countedMin(r), 0)
   const overtimeMin = rows.reduce((n, r) => n + overMin(r), 0)
   return (
-    <Section title="Working hours to complete" hint={`Hours a day is kept on the staff record. Days are the days counted for this cycle (${days}), the pay day set when the cycle was created. Required hours = hours a day x days. Worked and Overtime are the totals of the Hours and Overtime rows below.`}>
+    <Section title="Working hours to complete" hint={`Hours a day is kept on the staff record. Days are the days counted for this cycle (${days}), the pay day set when the cycle was created. Required hours = hours a day x days. Actual hours and Overtime are the totals of the Hours and Overtime rows below; Worked is the actual hours less late and short hours.`}>
       <div className="flex flex-wrap items-end gap-3 rounded-lg border px-4 py-3">
         <label className="text-xs">Hours a day
           <Input type="number" min="0" max="24" step="0.25" className="mt-1 h-8 w-28" value={hours} onChange={(e) => setHours(e.target.value)} />
@@ -321,9 +321,17 @@ function WorkingHours({ row, employeeId, data, rows, onSaved }) {
         )}
         <div className="ml-auto grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Mini label={`Required (${days} days)`} value={required == null ? '—' : clockHours(required)} />
-          <Mini label="Worked" value={clockHours(workedMin / 60)} />
+          <Mini label="Hours to system check-out" value={clockHours(workedMin / 60)} />
           <Mini label="Overtime" value={clockHours(overtimeMin / 60)} tone="text-emerald-700" />
           <Mini label="Actual hours − OT" value={clockHours(Math.max(0, workedMin - overtimeMin) / 60)} />
+          {row?.worked_hours != null && (
+            <>
+              <Mini label="Late + short hours" value={clockHours(row.fine_hours)} tone="text-red-600" />
+              <Mini label="Worked (after late + short)" value={clockHours(row.worked_hours)} />
+              <Mini label="Normal hours paid" value={clockHours(row.pay_hours)} />
+              <Mini label="Overtime paid" value={clockHours(row.overtime_hours)} tone="text-emerald-700" />
+            </>
+          )}
         </div>
       </div>
     </Section>
