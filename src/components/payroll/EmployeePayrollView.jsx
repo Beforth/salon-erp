@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { KIND_LABEL, KIND_TONE, MarkDayDrawer, hhmm, shiftLabel } from '@/components/reports/AttendanceDrawers'
+import { KIND_LABEL, KIND_TONE, DayWorkDrawer, MarkDayDrawer, hhmm, shiftLabel } from '@/components/reports/AttendanceDrawers'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
 import { arrival, clockHours, duration } from '@/lib/attendanceGrid'
@@ -319,7 +319,7 @@ function WorkingHours({ row, employeeId, data, rows, onSaved }) {
             {row.waived_hours > 0 && <p className="basis-full text-xs text-emerald-700">Worked {row.extra_days} more day{row.extra_days === 1 ? '' : 's'} than the {days} counted, so the {row.extra_days} highest penalty day{row.extra_days === 1 ? '' : 's'} ({clockHours(row.waived_hours)} h of late and short hours) {row.extra_days === 1 ? 'is' : 'are'} not cut from pay.</p>}
           </>
         )}
-        <div className="ml-auto grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
           <Mini label={`Required (${days} days)`} value={required == null ? '—' : clockHours(required)} />
           <Mini label="Hours to system check-out" value={clockHours(workedMin / 60)} />
           <Mini label="Overtime" value={clockHours(overtimeMin / 60)} tone="text-emerald-700" />
@@ -421,13 +421,15 @@ function FillMissedCheckouts({ cycleId, employeeId, onSaved }) {
 }
 
 /** The cycle as a grid, like the monthly register: a column per date, a row per figure. */
-function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours, showMoney }) {
+function DayGrid({ rows, lastBills = [], from, to, onEdit, onWork, shortHours, showMoney }) {
   const dayRows = showMoney ? DAY_ROWS : DAY_ROWS.filter(([label]) => !MONEY_ROWS.has(label))
   const billByDate = new Map(lastBills.map((b) => [b.date, b]))
   // Shown even on dates with no attendance: a bill there points to a missed punch.
   const billCell = (date) => {
     const b = billByDate.get(date)
-    return b?.last_bill_at ? <span title={`${b.bills} bill${b.bills === 1 ? '' : 's'}`}>{hhmm(b.last_bill_at)}</span> : ''
+    return b?.last_bill_at
+      ? <button type="button" onClick={(e) => { e.stopPropagation(); onWork(date) }} title={`${b.bills} bill${b.bills === 1 ? '' : 's'}: click to see the day's work`} aria-label={`Day's work on ${day(date)}`} className="rounded px-0.5 tabular-nums text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{hhmm(b.last_bill_at)}</button>
+      : ''
   }
   const columns = []
   for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86400000) {
@@ -506,6 +508,7 @@ export default function EmployeePayrollView() {
   const row = data?.pay_row
   const rows = useMemo(() => data?.days || [], [data])
   const [edit, setEdit] = useState(null)
+  const [work, setWork] = useState(null)
   const showMoney = useCanSeePayrollMoney()
   const locked = data?.cycle.status === 'paid'
   const openDay = ({ date, r }) => setEdit(r ? { ...r, name: data.employee.name } : { employee_id: employeeId, name: data.employee.name, date, kind: 'unmarked' })
@@ -534,7 +537,7 @@ export default function EmployeePayrollView() {
                   <ApplyLateRules cycleId={cycleId} employeeId={employeeId} onSaved={refresh} />
                 </div>
               )}
-              <DayGrid showMoney={showMoney} shortHours={row?.short_hours} rows={rows} lastBills={data.last_bills} from={data.cycle.period_start} to={data.cycle.period_end} onEdit={locked ? undefined : openDay} />
+              <DayGrid showMoney={showMoney} shortHours={row?.short_hours} rows={rows} lastBills={data.last_bills} from={data.cycle.period_start} to={data.cycle.period_end} onEdit={locked ? undefined : openDay} onWork={(date) => setWork(date)} />
             </Section>
 
             {showMoney && <>
@@ -598,6 +601,7 @@ export default function EmployeePayrollView() {
             </>}
           </div>
         )}
+      {work && <DayWorkDrawer employeeId={employeeId} name={data.employee.name} date={work} showMoney={showMoney} onClose={() => setWork(null)} />}
       {edit && <MarkDayDrawer target={edit} onClose={() => setEdit(null)} onSaved={refresh} />}
     </div>
   )

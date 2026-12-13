@@ -12,6 +12,7 @@ export const reportsService = {
   hubAttendanceDaily: (params) => api.get('/reports/hub/attendance/daily', { params }),
   hubAttendanceSummary: (params) => api.get('/reports/hub/attendance/summary', { params }),
   hubAttendanceRegister: (params) => api.get('/reports/hub/attendance/register', { params }),
+  hubAttendanceDayWork: (params) => api.get('/reports/hub/attendance/day-work', { params }),
   hubAttendanceLastBill: (params) => api.get('/reports/hub/attendance/last-bill', { params }),
   hubAttendanceGrid: (params) => api.get('/reports/hub/attendance/grid', { params }),
   hubAttendanceDays: (params) => api.get('/reports/hub/attendance/days', { params }),
