@@ -1,25 +1,18 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { customerService } from '@/services/customer.service'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
 import CustomerModal from '@/components/modals/CustomerModal'
 import { formatDate, formatCurrency } from '@/lib/utils'
-import { Plus, Search, Users, Loader2, Pencil, Star } from 'lucide-react'
+import { Plus, Users, Pencil, Star } from 'lucide-react'
 import Can from '@/components/auth/Can'
 import GoogleReviewsPanel from '@/components/customers/GoogleReviewsPanel'
 import { useUrlState } from '@/hooks/useUrlState'
+import { useFitRows } from '@/hooks/useFitRows'
+import { useDebounced } from '@/hooks/useDebounced'
 import { useCan } from '@/lib/permissions'
 
 const VIEWS = [
@@ -32,199 +25,112 @@ function CustomersPage() {
   const [view, setView] = useUrlState('view', 'customers')
   const can = useCan()
   const canOpen = can('customers.edit') // who may open or change a customer
-  const [search, setSearch] = useState('')
+  const canCreate = can('customers.create')
+  const [searchText, setSearchText] = useState('')
+  const search = useDebounced(searchText.trim())
   const [page, setPage] = useState(1)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingCustomer, setEditingCustomer] = useState(null)
+  const fit = useFitRows()
+  const { pageSize } = fit
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['customers', { page, search }],
-    queryFn: () => customerService.getCustomers({ page, limit: 20, search }),
+  useEffect(() => { setPage(1) }, [search, pageSize])
+
+  const { data, isLoading, isFetching, error } = useQuery({
+    queryKey: ['customers', { page, search, limit: pageSize }],
+    queryFn: () => customerService.getCustomers({ page, limit: pageSize, search }),
+    enabled: pageSize != null && view === 'customers', // wait for the first measurement: one request, not two
+    placeholderData: (prev) => prev,
   })
-
   const customers = data?.data || []
   const pagination = data?.pagination || { page: 1, totalPages: 1, total: 0 }
 
-  const handleAddCustomer = () => {
-    setEditingCustomer(null)
-    setModalOpen(true)
-  }
+  const handleAdd = () => { setEditingCustomer(null); setModalOpen(true) }
+  const handleEdit = (customer) => { setEditingCustomer(customer); setModalOpen(true) }
 
-  const handleEditCustomer = (customer) => {
-    setEditingCustomer(customer)
-    setModalOpen(true)
+  const tabs = (
+    <div className="inline-flex rounded-lg border bg-muted/40 p-0.5" role="tablist" aria-label="View">
+      {VIEWS.map(({ key, label, icon: Icon }) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={view === key}
+          onClick={() => setView(key)}
+          className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === key ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          <Icon className="h-4 w-4" />{label}
+        </button>
+      ))}
+    </div>
+  )
+
+  const modal = <CustomerModal open={modalOpen} onOpenChange={setModalOpen} customer={editingCustomer} />
+
+  if (view === 'reviews') {
+    return (
+      <div className="space-y-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Customers</h1>
+          <p className="text-sm text-gray-500">Google reviews from customers.</p>
+        </div>
+        {tabs}
+        <GoogleReviewsPanel />
+        {modal}
+      </div>
+    )
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Customers</h1>
-          <p className="text-gray-500">Manage your customer database</p>
-        </div>
-        {view !== 'reviews' && (
-          <Can permission="customers.create"><Button onClick={handleAddCustomer}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Customer
-          </Button></Can>
-        )}
-      </div>
-
-      <div className="inline-flex rounded-lg border bg-gray-100 p-1">
-        {VIEWS.map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setView(key)}
-            className={`flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition-colors ${view === key ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'}`}
-          >
-            <Icon className="h-4 w-4" />{label}
-          </button>
-        ))}
-      </div>
-
-      {view === 'reviews' ? <GoogleReviewsPanel /> : (<>
-
-        {/* Search and Filters */}
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex gap-4">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  placeholder="Search by name, phone or customer ID..."
-                  className="pl-10"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value)
-                    setPage(1)
-                  }}
-                />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Customers Table */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Customer List
-              <Badge variant="secondary" className="ml-2">
-                {pagination.total} total
-              </Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <div className="flex items-center justify-center py-10">
-                <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              </div>
-            ) : error ? (
-              <div className="text-center py-10 text-red-500">
-                Error loading customers. Please try again.
-              </div>
-            ) : customers.length === 0 ? (
-              <div className="text-center py-10 text-gray-500">
-                No customers found. Add your first customer!
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>ID</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Gender</TableHead>
-                    <TableHead>Total Visits</TableHead>
-                    <TableHead>Total Spent</TableHead>
-                    <TableHead>Last Visit</TableHead>
-                    {canOpen && <TableHead className="text-right">Actions</TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {customers.map((customer) => (
-                    <TableRow key={customer.customer_id}>
-                      <TableCell className="font-mono text-sm">
-                        {customer.customer_code || '-'}
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {customer.customer_name}
-                      </TableCell>
-                      <TableCell>{customer.phone_masked || '-'}</TableCell>
-                      <TableCell className="capitalize">
-                        {customer.gender || '-'}
-                      </TableCell>
-                      <TableCell>{customer.total_visits}</TableCell>
-                      <TableCell>{formatCurrency(customer.total_spent)}</TableCell>
-                      <TableCell>
-                        {customer.last_visit_date
-                          ? formatDate(customer.last_visit_date)
-                          : 'Never'}
-                      </TableCell>
-                      {canOpen && (
-                        <TableCell className="text-right">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleEditCustomer(customer)}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => navigate(`/customers/${customer.customer_id}`)}
-                          >
-                            View
-                          </Button>
-                        </TableCell>
-                      )}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-
-            {/* Pagination */}
-            {pagination.totalPages > 1 && (
-              <div className="flex items-center justify-between mt-4">
-                <p className="text-sm text-gray-500">
-                  Page {pagination.page} of {pagination.totalPages}
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page === 1}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-                    disabled={page === pagination.totalPages}
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </>)}
-
-      {/* Customer Modal */}
-      <CustomerModal
-        open={modalOpen}
-        onOpenChange={setModalOpen}
-        customer={editingCustomer}
-      />
-    </div>
+    <DataList
+      fit={fit}
+      title="Customers"
+      subtitle="Find, open and edit customers."
+      headerActions={
+        <Can permission="customers.create">
+          <Button size="sm" onClick={handleAdd}>
+            <Plus className="mr-1.5 h-4 w-4" />Add customer<Kbd className="ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">a</Kbd>
+          </Button>
+        </Can>
+      }
+      tabs={tabs}
+      search={{ value: searchText, onChange: setSearchText, placeholder: 'Search by name, phone or customer ID...' }}
+      columns={[
+        { header: 'ID', className: 'font-mono text-[13px]', cell: (c) => c.customer_code || '-' },
+        { header: 'Name', className: 'font-medium', cell: (c) => c.customer_name },
+        { header: 'Phone', cell: (c) => c.phone_masked || '-' },
+        { header: 'Gender', className: 'capitalize', cell: (c) => c.gender || '-' },
+        { header: 'Visits', className: 'text-right tabular-nums', cell: (c) => c.total_visits },
+        { header: 'Total spent', className: 'text-right tabular-nums', cell: (c) => formatCurrency(c.total_spent) },
+        { header: 'Last visit', cell: (c) => (c.last_visit_date ? formatDate(c.last_visit_date) : 'Never') },
+        ...(canOpen ? [{
+          header: 'Actions', className: 'text-right', actions: true, wrap: true,
+          cell: (c) => (
+            <Button variant="ghost" size="sm" aria-label={`Edit ${c.customer_name}`} onClick={() => handleEdit(c)}>
+              <Pencil className="h-4 w-4" />
+            </Button>
+          ),
+        }] : []),
+      ]}
+      rows={customers}
+      rowKey={(c) => c.customer_id}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      errorText="Could not load customers. Try again."
+      emptyTitle="No customers yet"
+      emptyHint={canCreate ? 'Press a to add the first customer.' : undefined}
+      filtered={!!search}
+      onClearFilters={() => setSearchText('')}
+      paging={{ page, totalPages: pagination.totalPages, total: pagination.total, setPage }}
+      onOpen={canOpen ? (c) => navigate(`/customers/${c.customer_id}`) : undefined}
+      actions={canOpen ? { e: { run: handleEdit, label: 'edit' } } : {}}
+      global={canCreate ? { a: { run: handleAdd, label: 'add customer' } } : {}}
+      noun="customers"
+      summary={<span className="text-sm"><b className="tabular-nums">{pagination.total}</b> <span className="text-muted-foreground">customers</span></span>}
+    >
+      {modal}
+    </DataList>
   )
 }
 

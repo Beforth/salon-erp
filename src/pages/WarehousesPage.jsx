@@ -1,104 +1,83 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Plus, Pencil, MapPin, Loader2, Warehouse } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { usePaged } from '@/components/ui/pager'
+import { useFitRows } from '@/hooks/useFitRows'
 import { branchService } from '@/services/branch.service'
 import BranchModal from '@/components/modals/BranchModal'
 
+const chip = 'inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium'
+
 export default function WarehousesPage() {
+  const navigate = useNavigate()
   const [modalOpen, setModalOpen] = useState(false)
   const [editBranch, setEditBranch] = useState(null)
+  const fit = useFitRows()
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching, error } = useQuery({
     queryKey: ['branches', { type: 'warehouse' }],
     queryFn: () => branchService.getBranches({ type: 'warehouse' }),
   })
   const warehouses = data?.data || []
+  const paged = usePaged(warehouses, fit.pageSize ?? 20)
+
+  const openEdit = (b) => { setEditBranch(b); setModalOpen(true) }
+  const openAdd = () => navigate('/warehouses/new')
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">
-            Warehouses
-          </h1>
-          <p className="text-sm text-gray-500 mt-1 max-w-2xl">
-            Warehouses receive purchases and transfer stock to salon branches. Each warehouse gets its own inventory location automatically. A branch can be both a warehouse and a salon — those will appear here too.
-          </p>
-        </div>
-        <Button asChild>
-          <Link to="/warehouses/new">
-            Add Warehouse
-          </Link>
+    <DataList
+      fit={fit}
+      title="Warehouses"
+      subtitle="Warehouses receive purchases and transfer stock to salon branches. A branch that is both a warehouse and a salon appears here too."
+      headerActions={
+        <Button size="sm" onClick={openAdd}>
+          <Plus className="mr-1.5 h-4 w-4" />Add warehouse<Kbd className="ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">a</Kbd>
         </Button>
-      </div>
-
-      <Card>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+      }
+      columns={[
+        { header: 'Name', className: 'font-medium', cell: (b) => b.name },
+        { header: 'Code', className: 'font-mono text-xs text-gray-600', cell: (b) => b.code },
+        {
+          header: 'Type', wrap: true,
+          cell: (b) => (
+            <div className="flex gap-1">
+              <span className={`${chip} bg-violet-100 text-violet-800`}>Warehouse</span>
+              {b.is_salon && <span className={`${chip} bg-blue-100 text-blue-800`}>+ Salon</span>}
             </div>
-          ) : warehouses.length === 0 ? (
-            <p className="text-center text-gray-500 py-12">
-              No warehouses yet.{' '}
-              <Link to="/warehouses/new" className="text-primary hover:underline">
-                Create your first warehouse
-              </Link>
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead className="text-center">Status</TableHead>
-                  <TableHead className="w-[80px]"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {warehouses.map((b) => (
-                  <TableRow key={b.branch_id}>
-                    <TableCell className="font-medium">
-                      {b.name}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-gray-600">{b.code}</TableCell>
-                    <TableCell>
-                      <div className="flex gap-1">
-                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-violet-100 text-violet-800">Warehouse</span>
-                        {b.is_salon && (
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-100 text-blue-800">+ Salon</span>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-sm text-gray-600">
-                      {b.city ? `${b.city}${b.state ? `, ${b.state}` : ''}` : '—'}
-                    </TableCell>
-                    <TableCell className="text-center">
-                      {b.is_active ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">Active</span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-600">Inactive</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Button size="sm" variant="ghost" onClick={() => { setEditBranch(b); setModalOpen(true) }}>
-                        Edit
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
+          ),
+        },
+        { header: 'Location', className: 'text-gray-600', cell: (b) => (b.city ? `${b.city}${b.state ? `, ${b.state}` : ''}` : '—') },
+        {
+          header: 'Status', className: 'text-center', wrap: true,
+          cell: (b) => (
+            <span className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-medium ${b.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>
+              {b.is_active ? 'Active' : 'Inactive'}
+            </span>
+          ),
+        },
+        {
+          header: '', className: 'w-[80px]', actions: true, wrap: true,
+          cell: (b) => <Button size="sm" variant="ghost" onClick={() => openEdit(b)}>Edit</Button>,
+        },
+      ]}
+      rows={paged.pageItems}
+      rowKey={(b) => b.branch_id}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      errorText="Could not load warehouses. Try again."
+      emptyTitle="No warehouses yet"
+      emptyHint="Press a to create the first warehouse."
+      paging={{ page: paged.page, totalPages: paged.totalPages, total: paged.total, setPage: paged.setPage }}
+      onOpen={openEdit}
+      actions={{ e: { run: openEdit, label: 'edit' } }}
+      global={{ a: { run: openAdd, label: 'add warehouse' } }}
+      noun="warehouses"
+    >
       {editBranch && (
         <BranchModal
           open={modalOpen}
@@ -106,6 +85,6 @@ export default function WarehousesPage() {
           branch={editBranch}
         />
       )}
-    </div>
+    </DataList>
   )
 }

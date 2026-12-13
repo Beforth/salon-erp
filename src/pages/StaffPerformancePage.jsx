@@ -13,6 +13,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
+import { Pager, usePaged } from '@/components/ui/pager'
+import { useFitRows } from '@/hooks/useFitRows'
 import { Badge } from '@/components/ui/badge'
 import {
   Table,
@@ -66,6 +69,7 @@ function StaffPerformancePage() {
     branch: '',
     employee: '',
     focus: '',
+    all: '', // '1' = the user chose All employees (otherwise the first employee opens)
   })
   const filterMode = filters.mode
   const startDate = filters.startDate || defaultRange.start_date
@@ -369,6 +373,62 @@ function StaffPerformancePage() {
     }
   }
 
+  const [detailTab, setDetailTab] = useState('services')
+  const [overviewTab, setOverviewTab] = useState('performance')
+  const topEarning = Math.max(1, ...employees.map((e) => e.revenue_generated - (e.product_incentives || 0)))
+  const fit = useFitRows({ rowHeight: 52 })
+  const perfPaged = usePaged(employees, fit.pageSize ?? 10)
+  const hasIncentives = canSeeFinancials || isOwner
+  const overviewTabs = () => [
+    ['performance', 'Performance'],
+    ...(isSingleDay ? [['matrix', 'Day matrix']] : []),
+    ...(canSeeFinancials ? [['product', 'Product incentives']] : []),
+    ...(isOwner && staffIncentivePeriod ? [['staff', 'Staff incentives']] : []),
+  ]
+  // Day matrix cell: a chip, blue when one person did the service, amber when it was split between staff
+  const matrixChip = (amounts, empId) => {
+    const v = amounts?.[empId]
+    if (v == null) return null
+    const split = Object.values(amounts).filter((x) => x != null).length > 1
+    return (
+      <span className={`inline-block rounded-md px-2 py-0.5 text-sm font-medium tabular-nums ${split ? 'bg-amber-100 text-amber-800' : 'bg-blue-50 text-blue-700'}`}>
+        {canSeeFinancials ? formatCurrency(v) : '✓'}
+      </span>
+    )
+  }
+  // Picking a month here sets the page to that whole month, so every figure on the screen agrees.
+  const pickIncentiveMonth = (year, month) => {
+    const mm = String(month).padStart(2, '0')
+    const last = new Date(Date.UTC(year, month, 0)).getUTCDate()
+    update({ mode: 'range', startDate: `${year}-${mm}-01`, endDate: `${year}-${mm}-${String(last).padStart(2, '0')}` })
+  }
+  const stepEmployee = (d) => {
+    if (!employees.length) return
+    const i = employees.findIndex((e) => e.employee_id === activeEmployeeId)
+    const next = employees[(i + d + employees.length) % employees.length] // from "All" the first step lands on the first/last person
+    update({ focus: next.employee_id, all: '' })
+  }
+  // Open on the first employee: most visits are about one person. "All employees" stays one pick away.
+  useEffect(() => {
+    if (!activeEmployeeId && filters.all !== '1' && employees.length > 0) update({ focus: employees[0].employee_id })
+  }, [activeEmployeeId, filters.all, employees]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')) return
+      const t = e.target
+      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.closest?.('[role="tablist"], [role="radiogroup"]'))) return
+      if (e.key === 'ArrowLeft') { e.preventDefault(); stepEmployee(-1) }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); stepEmployee(1) }
+      else if (activeEmployeeId && hasIncentives && (e.key === '1' || e.key === '2')) setDetailTab(e.key === '1' ? 'services' : 'incentives')
+      else if (!activeEmployeeId && ['1', '2', '3', '4'].includes(e.key)) {
+        const t = overviewTabs()[Number(e.key) - 1]
+        if (t) setOverviewTab(t[0])
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
   if (!canAccessPage) {
     return <Navigate to="/" replace />
   }
@@ -389,27 +449,20 @@ function StaffPerformancePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div ref={fit.frameRef} style={fit.frameStyle} className="flex min-h-0 flex-col gap-4">
       <BillPreviewDialog billId={previewBill} returnTo={buildReturnTo(location)} onClose={() => setPreviewBill(null)} />
+      {/* Title and filters share one row */}
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Staff Performance</h1>
-        <p className="text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           {filterMode === 'single'
-            ? `Single-day performance with time — hover service for bill number, click to open bill`
-            : 'Employee-wise performance for the selected time range'}
+            ? 'Single-day performance with time. Click a service to open its bill'
+            : 'Services, stars and incentives for each employee'}
         </p>
       </div>
-
-      {/* Filters */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Calendar className="h-4 w-4" />
-            Filters
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap gap-4 items-end">
+      <div>
+        <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1">
               <Label className="text-xs">Period</Label>
               <div role="radiogroup" aria-label="Period" className="inline-flex h-9 rounded-md border border-input bg-muted/50 p-0.5">
@@ -481,104 +534,127 @@ function StaffPerformancePage() {
             )}
             <div>
               <Label className="mb-2 block text-xs">Employee</Label>
-              <SelectField
-                className="h-9 px-3 border rounded-md border-input min-w-[200px] text-sm"
-                value={selectedEmployee}
-                onChange={(e) => {
-                  update({ employee: e.target.value, focus: e.target.value })
-                }}
-                disabled={isOwner && !selectedBranch}
-              >
-                <option value="">All Employees</option>
-                {branchEmployees.map((emp) => (
-                  <option key={emp.employee_id} value={emp.employee_id}>
-                    {emp.full_name}
-                    {emp.employee_code || emp.biometric_id
-                      ? ` (${[emp.employee_code, emp.biometric_id].filter(Boolean).join(' / ')})`
-                      : ''}
-                  </option>
-                ))}
-              </SelectField>
+              <div className="flex items-center gap-1">
+                <Button type="button" variant="outline" size="icon" className="h-9 w-9" aria-label="Previous employee" disabled={!activeEmployeeId} onClick={() => stepEmployee(-1)}><ChevronLeft className="h-4 w-4" /></Button>
+                <SelectField
+                  className="h-9 px-3 border rounded-md border-input min-w-[220px] text-sm"
+                  aria-label="Employee"
+                  value={activeEmployeeId || ''}
+                  onChange={(e) => update({ focus: e.target.value, all: e.target.value ? '' : '1' })}
+                >
+                  <option value="">All employees</option>
+                  {employees.map((emp) => (<option key={emp.employee_id} value={emp.employee_id}>{emp.employee_name}</option>))}
+                </SelectField>
+                <Button type="button" variant="outline" size="icon" className="h-9 w-9" aria-label="Next employee" disabled={employees.length < 2} onClick={() => stepEmployee(1)}><ChevronRight className="h-4 w-4" /></Button>
+              </div>
             </div>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {isLoading ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       ) : (
-        <div className="space-y-6">
-          {/* Employee Pills */}
-          {employees.length > 0 && (
-            <div className="flex max-h-32 flex-wrap gap-2 overflow-y-auto rounded-lg border bg-card p-2" role="group" aria-label="Filter by employee">
-              <button
-                type="button"
-                aria-pressed={!activeEmployeeId}
-                className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                  !activeEmployeeId
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'bg-muted text-foreground/80 hover:bg-muted/70'
-                }`}
-                onClick={() => setActiveEmployeeId(null)}
-              >
-                All Employees
-              </button>
-              {employees.map((emp) => (
-                <button
-                  key={emp.employee_id}
-                  type="button"
-                  aria-pressed={activeEmployeeId === emp.employee_id}
-                  className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors flex items-center gap-1.5 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-                    activeEmployeeId === emp.employee_id
-                      ? 'bg-primary text-primary-foreground shadow-sm'
-                      : 'bg-muted text-foreground/80 hover:bg-muted/70'
+        <div className="flex min-h-0 flex-1 flex-col gap-4">
+          {!activeEmployee && employees.length > 0 && (
+            <>
+              {totals && (
+                <div
+                  className={`grid grid-cols-2 gap-4 ${
+                    !canSeeFinancials
+                      ? 'md:grid-cols-2'
+                      : showServiceEarningsCard
+                        ? 'md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6'
+                        : 'md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
                   }`}
-                  onClick={() => setActiveEmployeeId(emp.employee_id)}
                 >
-                  {emp.employee_name}
-                  <span className="flex items-center gap-0.5 text-xs opacity-80">
-                    <Star className="h-3 w-3 fill-current" />
-                    {emp.star_points}
-                  </span>
-                  {canSeeFinancials && (
-                    <span className="text-xs opacity-80">
-                      {formatCurrency(emp.revenue_generated - (emp.product_incentives || 0))}
-                    </span>
+                  <Card>
+                    <CardContent className="pt-5 pb-4 text-center">
+                      <div className="text-xs text-muted-foreground mb-1">Total Services</div>
+                      <div className="text-2xl font-bold tabular-nums">{totals.services}</div>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="pt-5 pb-4 text-center">
+                      <div className="text-xs text-muted-foreground mb-1">Total Stars</div>
+                      <div className="text-2xl font-bold flex items-center justify-center gap-1">
+                        <Star className="h-5 w-5 text-yellow-500 fill-yellow-500" />
+                        {Math.round(totals.stars * 100) / 100}
+                      </div>
+                    </CardContent>
+                  </Card>
+                  {canSeeFinancials && showServiceEarningsCard && (
+                    <Card>
+                      <CardContent className="pt-5 pb-4 text-center">
+                        <div className="text-xs text-muted-foreground mb-1">Service Earnings</div>
+                        <div className="text-2xl font-bold">{formatCurrency(totals.earnings)}</div>
+                      </CardContent>
+                    </Card>
                   )}
+                  {canSeeFinancials && (
+                    <>
+                      <Card>
+                        <CardContent className="pt-5 pb-4 text-center">
+                          <div className="text-xs text-muted-foreground mb-1">Product Sales</div>
+                          <div className="text-2xl font-bold">{formatCurrency(totals.productSales)}</div>
+                        </CardContent>
+                      </Card>
+                      <Card
+                        className="cursor-pointer hover:ring-2 hover:ring-green-200 transition-all"
+                        onClick={() => setOverviewTab('product')}
+                      >
+                        <CardContent className="pt-5 pb-4 text-center">
+                          <div className="text-xs text-muted-foreground mb-1">Product Incentives</div>
+                          <div className="text-2xl font-bold text-green-600">{formatCurrency(totals.productIncentives || incentiveSummary.total_incentive || 0)}</div>
+                        </CardContent>
+                      </Card>
+                      {user?.role !== 'manager' && (
+                      <Card
+                        className="cursor-pointer hover:ring-2 hover:ring-primary/30 transition-all"
+                        onClick={() => isOwner && setOverviewTab('staff')}
+                      >
+                        <CardContent className="pt-5 pb-4 text-center">
+                          <div className="text-xs text-muted-foreground mb-1">Staff Incentives</div>
+                          <div className="text-2xl font-bold text-primary">{formatCurrency(totals.staffIncentives || staffIncentiveTotal || 0)}</div>
+                          {effectiveStart && effectiveEnd && (
+                            <div className="text-xs text-muted-foreground mt-0.5">{rangeLabel(effectiveStart, effectiveEnd)}</div>
+                          )}
+                        </CardContent>
+                      </Card>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+
+            </>
+          )}
+
+          {/* Overview tabs: one panel at a time */}
+          {!activeEmployee && employees.length > 0 && (
+            <div role="tablist" aria-label="Overview" className="flex flex-wrap items-center gap-1 border-b">
+              {overviewTabs().map(([k, label], i) => (
+                <button key={k} type="button" role="tab" aria-selected={overviewTab === k} onClick={() => setOverviewTab(k)}
+                  className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium ${overviewTab === k ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
+                  <Kbd>{i + 1}</Kbd>{label}
                 </button>
               ))}
+              {overviewTab === 'matrix' && (
+                <div className="ml-auto flex items-center gap-3 pb-1">
+                  <span className="hidden text-xs text-muted-foreground md:inline">Click a row to open its bill</span>
+                  {canSeeFinancials && (
+                    <Button size="sm" onClick={handleDownloadServicesByTimeCsv}><Download className="mr-2 h-4 w-4" />Download full CSV</Button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
           {/* Single-day matrix: Service | Time | Emp1 (total) | Emp2 (total) | ... — below employee chips */}
-          {isSingleDay && singleDayMatrix.length > 0 && !activeEmployeeId && (
-            <Card className="min-w-0 overflow-hidden">
-              <CardHeader className="pb-3">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <CardTitle className="flex items-center gap-2 text-base">
-                      <Clock className="h-4 w-4" />
-                      Services by time — {effectiveStart}
-                    </CardTitle>
-                    <CardDescription>
-                      Employee columns show day total. Each row is a service; cells show amount earned. Click row to open bill.
-                    </CardDescription>
-                  </div>
-                  {canSeeFinancials && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleDownloadServicesByTimeCsv}
-                      className="shrink-0"
-                    >
-                      <Download className="h-4 w-4 mr-2" />
-                      Download full CSV
-                    </Button>
-                  )}
-                </div>
-              </CardHeader>
+          {isSingleDay && singleDayMatrix.length > 0 && !activeEmployeeId && overviewTab === 'matrix' && (
+            <Card className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
               <CardContent className="p-0">
                 <div className="overflow-x-auto min-w-0 w-full" style={{ maxWidth: '100%' }}>
                   <Table>
@@ -590,9 +666,6 @@ function StaffPerformancePage() {
                         <TableHead className="w-24 min-w-[6rem] font-mono whitespace-nowrap sticky left-[160px] z-10 bg-white border-r shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]">
                           Time
                         </TableHead>
-                        <TableHead className="min-w-[80px] whitespace-nowrap">
-                          Bill #
-                        </TableHead>
                       {employees.map((emp) => (
                         <TableHead
                           key={emp.employee_id}
@@ -600,20 +673,12 @@ function StaffPerformancePage() {
                           onClick={() => setActiveEmployeeId(emp.employee_id)}
                           title="Click to see this employee's services by time"
                         >
-                          <div className="font-medium flex items-center justify-end gap-1">
+                          <div className="flex items-center justify-end gap-1 font-medium">
                             {emp.branches?.map((b) => (
                               <BranchColorDot key={b.id} color={b.color_code} />
                             )) || <BranchColorDot color={emp.branch?.color_code} />}
                             {emp.employee_name}
                           </div>
-                          <div className="text-xs text-muted-foreground mt-0.5 flex items-center justify-end gap-0.5">
-                            <Star className="h-3 w-3 text-yellow-500 fill-yellow-500" /> {emp.star_points}
-                          </div>
-                          {canSeeFinancials && (
-                            <div className="text-xs font-semibold text-green-600 mt-0.5">
-                              {formatCurrency(emp.revenue_generated - (emp.product_incentives || 0))}
-                            </div>
-                          )}
                         </TableHead>
                       ))}
                     </TableRow>
@@ -645,16 +710,9 @@ function StaffPerformancePage() {
                             <TableCell className={`font-mono text-sm sticky left-[160px] z-[1] border-r shadow-[2px_0_4px_-2px_rgba(0,0,0,0.05)] w-24 min-w-[6rem] ${isProductRow ? 'bg-green-50/50' : 'bg-white'}`}>
                               {row.time}
                             </TableCell>
-                            <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                              {row.bill_number || row.book_number || '—'}
-                            </TableCell>
                             {employees.map((emp) => (
                               <TableCell key={emp.employee_id} className="text-right">
-                                {canSeeFinancials
-                                  ? (row.amounts && row.amounts[emp.employee_id] != null
-                                    ? formatCurrency(row.amounts[emp.employee_id])
-                                    : '—')
-                                  : (row.amounts && row.amounts[emp.employee_id] != null ? '✓' : '—')}
+                                {matrixChip(row.amounts, emp.employee_id)}
                               </TableCell>
                             ))}
                           </TableRow>
@@ -677,16 +735,9 @@ function StaffPerformancePage() {
                             <TableCell className="font-mono text-sm sticky left-[160px] z-[1] border-r shadow-[2px_0_4px_-2px_rgba(0,0,0,0.05)] w-24 min-w-[6rem] bg-muted/40">
                               {group.time}
                             </TableCell>
-                            <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                              {group.billNumber}
-                            </TableCell>
                             {employees.map((emp) => (
                               <TableCell key={emp.employee_id} className="text-right font-medium">
-                                {canSeeFinancials
-                                  ? (group.summedAmounts[emp.employee_id] != null
-                                    ? formatCurrency(group.summedAmounts[emp.employee_id])
-                                    : '—')
-                                  : (group.summedAmounts[emp.employee_id] != null ? '✓' : '—')}
+                                {matrixChip(group.summedAmounts, emp.employee_id)}
                               </TableCell>
                             ))}
                           </TableRow>
@@ -710,16 +761,9 @@ function StaffPerformancePage() {
                                 <TableCell className={`font-mono text-sm sticky left-[160px] z-[1] border-r shadow-[2px_0_4px_-2px_rgba(0,0,0,0.05)] w-24 min-w-[6rem] ${isProductRow ? 'bg-green-50/50' : 'bg-white'}`}>
                                   {row.time}
                                 </TableCell>
-                                <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                                  {row.bill_number || row.book_number || '—'}
-                                </TableCell>
                                 {employees.map((emp) => (
                                   <TableCell key={emp.employee_id} className="text-right">
-                                    {canSeeFinancials
-                                      ? (row.amounts && row.amounts[emp.employee_id] != null
-                                        ? formatCurrency(row.amounts[emp.employee_id])
-                                        : '—')
-                                      : (row.amounts && row.amounts[emp.employee_id] != null ? '✓' : '—')}
+                                  {matrixChip(row.amounts, emp.employee_id)}
                                   </TableCell>
                                 ))}
                               </TableRow>
@@ -732,10 +776,9 @@ function StaffPerformancePage() {
                   <tfoot>
                     <tr className="border-t-2 font-bold">
                       <td className="p-2 sticky left-0 z-[1] border-r shadow-[2px_0_4px_-2px_rgba(0,0,0,0.05)] bg-white">
-                        Page Total
+                        {singleDayMatrix.length} rows
                       </td>
                       <td className="sticky left-[160px] z-[1] border-r shadow-[2px_0_4px_-2px_rgba(0,0,0,0.05)] bg-white" />
-                      <td />
                       {employees.map((emp) => (
                         <td key={emp.employee_id} className="p-2 text-right">
                           {canSeeFinancials
@@ -748,6 +791,11 @@ function StaffPerformancePage() {
                     </tr>
                   </tfoot>
                 </Table>
+                </div>
+                <div className="flex flex-wrap items-center gap-4 border-t px-4 py-2 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-blue-50 ring-1 ring-blue-200" />Single</span>
+                  <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-amber-100 ring-1 ring-amber-200" />Split between staff</span>
+                  <span>{employees.length} employees · scroll right for more</span>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t">
                   <div className="flex items-center gap-3">
@@ -797,127 +845,76 @@ function StaffPerformancePage() {
           {/* Employee Detail View */}
           {activeEmployee && (
             <>
-              {/* Summary Cards */}
-              <div
-                className={`grid grid-cols-2 md:grid-cols-3 gap-4 ${
-                  !canSeeFinancials ? 'lg:grid-cols-3' : showServiceEarningsCard ? 'lg:grid-cols-4 xl:grid-cols-7' : 'lg:grid-cols-3 xl:grid-cols-6'
-                }`}
-              >
+              {/* Summary cards */}
+              <div className={`grid grid-cols-2 gap-3 ${canSeeFinancials ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
                 <Card>
-                  <CardContent className="pt-5 pb-4">
-                    <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                      <Users className="h-4 w-4" />
-                      <span className="text-xs font-medium">Services</span>
-                    </div>
-                    <div className="text-2xl font-bold">{activeEmployee.services_completed}</div>
+                  <CardContent className="p-4">
+                    <div className="text-xs text-muted-foreground">Services</div>
+                    <div className="mt-1 text-2xl font-bold tabular-nums">{activeEmployee.services_completed}</div>
                   </CardContent>
                 </Card>
                 <Card>
-                  <CardContent className="pt-5 pb-4">
-                    <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                      <Star className="h-4 w-4 text-yellow-500 fill-yellow-500" />
-                      <span className="text-xs font-medium">Stars</span>
-                    </div>
-                    <div className="text-2xl font-bold">{activeEmployee.star_points}</div>
-                    <div className="flex items-center gap-1 mt-1">
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>Stars</span>
                       {!editingGoal ? (
-                        <>
-                          <span className="text-xs text-muted-foreground">
-                            Goal: {activeEmployee.monthly_star_goal}
-                            {' '}({activeEmployee.monthly_star_goal > 0
-                              ? Math.round((activeEmployee.star_points / activeEmployee.monthly_star_goal) * 100)
-                              : 0}%)
-                          </span>
-                          <button
-                            onClick={() => handleStartGoalEdit(activeEmployee)}
-                            className="text-muted-foreground hover:text-foreground"
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
-                        </>
+                        <button type="button" onClick={() => handleStartGoalEdit(activeEmployee)} className="font-medium text-primary hover:underline">
+                          Goal {activeEmployee.monthly_star_goal} · Edit
+                        </button>
                       ) : (
-                        <div className="flex items-center gap-1">
-                          <Input
-                            type="number"
-                            min="0"
-                            value={goalValue}
-                            onChange={(e) => setGoalValue(e.target.value)}
-                            className="h-6 w-20 text-xs px-2"
-                          />
-                          <button onClick={handleSaveGoal} className="text-green-600 hover:text-green-700">
-                            <Check className="h-3.5 w-3.5" />
-                          </button>
-                          <button onClick={() => setEditingGoal(false)} className="text-red-500 hover:text-red-600">
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
+                        <span className="flex items-center gap-1">
+                          <Input type="number" min="0" value={goalValue} onChange={(e) => setGoalValue(e.target.value)} className="h-6 w-20 px-2 text-xs" />
+                          <button type="button" onClick={handleSaveGoal} aria-label="Save goal" className="text-green-600 hover:text-green-700"><Check className="h-3.5 w-3.5" /></button>
+                          <button type="button" onClick={() => setEditingGoal(false)} aria-label="Cancel" className="text-red-500 hover:text-red-600"><X className="h-3.5 w-3.5" /></button>
+                        </span>
                       )}
                     </div>
-                    {/* Progress bar */}
-                    <div className="mt-2 h-1.5 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-yellow-500 rounded-full transition-all"
-                        style={{
-                          width: `${Math.min(100, activeEmployee.monthly_star_goal > 0
-                            ? (activeEmployee.star_points / activeEmployee.monthly_star_goal) * 100
-                            : 0)}%`,
-                        }}
-                      />
+                    <div className="mt-1 flex items-baseline gap-2">
+                      <span className="text-2xl font-bold tabular-nums">{activeEmployee.star_points}</span>
+                      <span className="text-sm font-semibold text-amber-700">
+                        {activeEmployee.monthly_star_goal > 0 ? Math.round((activeEmployee.star_points / activeEmployee.monthly_star_goal) * 100) : 0}% of goal
+                      </span>
                     </div>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="pt-5 pb-4">
-                    <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                      <Target className="h-4 w-4" />
-                      <span className="text-xs font-medium">Daily Avg Stars</span>
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-amber-100">
+                      <div className="h-full rounded-full bg-amber-600 transition-all" style={{ width: `${Math.min(100, activeEmployee.monthly_star_goal > 0 ? (activeEmployee.star_points / activeEmployee.monthly_star_goal) * 100 : 0)}%` }} />
                     </div>
-                    <div className="text-2xl font-bold">{activeEmployee.daily_avg_stars}</div>
-                    <span className="text-xs text-muted-foreground">stars/day</span>
+                    <div className="mt-1.5 text-xs text-muted-foreground">{activeEmployee.daily_avg_stars} a day on average</div>
                   </CardContent>
                 </Card>
                 {canSeeFinancials && showServiceEarningsCard && (
                   <Card>
-                    <CardContent className="pt-5 pb-4">
-                      <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                        <IndianRupee className="h-4 w-4" />
-                        <span className="text-xs font-medium">Service Earnings</span>
-                      </div>
-                      <div className="text-2xl font-bold">{formatCurrency(activeEmployee.revenue_generated - (activeEmployee.product_incentives || 0))}</div>
+                    <CardContent className="p-4">
+                      <div className="text-xs text-muted-foreground">Service earnings</div>
+                      <div className="mt-1 text-2xl font-bold tabular-nums">{formatCurrency(activeEmployee.revenue_generated - (activeEmployee.product_incentives || 0))}</div>
                     </CardContent>
                   </Card>
                 )}
                 {canSeeFinancials && (
-                  <>
-                    <Card>
-                      <CardContent className="pt-5 pb-4">
-                        <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                          <ShoppingBag className="h-4 w-4 text-emerald-600" />
-                          <span className="text-xs font-medium">Product Sales</span>
-                        </div>
-                        <div className="text-2xl font-bold">{formatCurrency(activeEmployee.product_sales || 0)}</div>
-                      </CardContent>
-                    </Card>
-                    <Card
-                      className="cursor-pointer hover:ring-2 hover:ring-green-200 transition-all"
-                      onClick={() => document.getElementById('product-incentives')?.scrollIntoView({ behavior: 'smooth' })}
-                    >
-                      <CardContent className="pt-5 pb-4">
-                        <div className="flex items-center gap-2 text-muted-foreground mb-1">
-                          <TrendingUp className="h-4 w-4 text-green-600" />
-                          <span className="text-xs font-medium">Product Incentives</span>
-                        </div>
-                        <div className="text-2xl font-bold text-green-600">
-                          {formatCurrency(activeEmployee.product_incentives || (incentiveByEmployee.find(e => e.employee_id === activeEmployee.employee_id))?.total_incentive || 0)}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </>
+                  <Card className="cursor-pointer transition-shadow hover:shadow-md" onClick={() => setDetailTab('incentives')}>
+                    <CardContent className="p-4">
+                      <div className="text-xs text-muted-foreground">Products</div>
+                      <div className="mt-1 text-2xl font-bold tabular-nums">{formatCurrency(activeEmployee.product_sales || 0)}</div>
+                      <div className="mt-1.5 text-xs text-muted-foreground">
+                        {formatCurrency(activeEmployee.product_incentives || incentiveSummary.total_incentive || 0)} incentive · {incentiveSummary.record_count || 0} bills <span className="text-primary">→</span>
+                      </div>
+                    </CardContent>
+                  </Card>
                 )}
               </div>
 
+              {hasIncentives && (
+                <div role="tablist" aria-label="Employee detail" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
+                  {[['services', 'Services', '1'], ['incentives', 'Incentives', '2']].map(([k, label, key]) => (
+                    <button key={k} type="button" role="tab" aria-selected={detailTab === k} onClick={() => setDetailTab(k)}
+                      className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium ${detailTab === k ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+                      {label}<Kbd>{key}</Kbd>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {/* Daily Breakdown: time-ordered when single day, else by date */}
-              <Card>
+              {(!hasIncentives || detailTab === 'services') && <Card className="flex min-h-0 flex-1 flex-col">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base">
                     {isSingleDay ? 'Services by time' : 'Daily Breakdown'}
@@ -933,7 +930,7 @@ function StaffPerformancePage() {
                     </div>
                   )}
                 </CardHeader>
-                <CardContent>
+                <CardContent className="min-h-0 flex-1 overflow-auto">
                   {isSingleDay && singleDayServicesByTime.length > 0 ? (
                     <Table>
                       <TableHeader>
@@ -1118,95 +1115,17 @@ function StaffPerformancePage() {
                     </p>
                   )}
                 </CardContent>
-              </Card>
+              </Card>}
             </>
           )}
 
           {/* Overview (when no specific employee is selected) */}
           {!activeEmployee && employees.length > 0 && (
             <>
-              {/* Summary Row */}
-              {totals && (
-                <div
-                  className={`grid grid-cols-2 gap-4 ${
-                    !canSeeFinancials
-                      ? 'md:grid-cols-2'
-                      : showServiceEarningsCard
-                        ? 'md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6'
-                        : 'md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
-                  }`}
-                >
-                  <Card>
-                    <CardContent className="pt-5 pb-4 text-center">
-                      <div className="text-xs text-muted-foreground mb-1">Total Services</div>
-                      <div className="text-2xl font-bold tabular-nums">{totals.services}</div>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="pt-5 pb-4 text-center">
-                      <div className="text-xs text-muted-foreground mb-1">Total Stars</div>
-                      <div className="text-2xl font-bold flex items-center justify-center gap-1">
-                        <Star className="h-5 w-5 text-yellow-500 fill-yellow-500" />
-                        {Math.round(totals.stars * 100) / 100}
-                      </div>
-                    </CardContent>
-                  </Card>
-                  {canSeeFinancials && showServiceEarningsCard && (
-                    <Card>
-                      <CardContent className="pt-5 pb-4 text-center">
-                        <div className="text-xs text-muted-foreground mb-1">Service Earnings</div>
-                        <div className="text-2xl font-bold">{formatCurrency(totals.earnings)}</div>
-                      </CardContent>
-                    </Card>
-                  )}
-                  {canSeeFinancials && (
-                    <>
-                      <Card>
-                        <CardContent className="pt-5 pb-4 text-center">
-                          <div className="text-xs text-muted-foreground mb-1">Product Sales</div>
-                          <div className="text-2xl font-bold">{formatCurrency(totals.productSales)}</div>
-                        </CardContent>
-                      </Card>
-                      <Card
-                        className="cursor-pointer hover:ring-2 hover:ring-green-200 transition-all"
-                        onClick={() => document.getElementById('product-incentives')?.scrollIntoView({ behavior: 'smooth' })}
-                      >
-                        <CardContent className="pt-5 pb-4 text-center">
-                          <div className="text-xs text-muted-foreground mb-1">Product Incentives</div>
-                          <div className="text-2xl font-bold text-green-600">{formatCurrency(totals.productIncentives || incentiveSummary.total_incentive || 0)}</div>
-                        </CardContent>
-                      </Card>
-                      {user?.role !== 'manager' && (
-                      <Card
-                        className="cursor-pointer hover:ring-2 hover:ring-primary/30 transition-all"
-                        onClick={() => document.getElementById('staff-incentives')?.scrollIntoView({ behavior: 'smooth' })}
-                      >
-                        <CardContent className="pt-5 pb-4 text-center">
-                          <div className="text-xs text-muted-foreground mb-1">Staff Incentives</div>
-                          <div className="text-2xl font-bold text-primary">{formatCurrency(totals.staffIncentives || staffIncentiveTotal || 0)}</div>
-                          {effectiveStart && effectiveEnd && (
-                            <div className="text-xs text-muted-foreground mt-0.5">{rangeLabel(effectiveStart, effectiveEnd)}</div>
-                          )}
-                        </CardContent>
-                      </Card>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
 
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <TrendingUp className="h-4 w-4" />
-                    Employee Performance
-                  </CardTitle>
-                  <CardDescription>
-                    {effectiveStart}{effectiveStart !== effectiveEnd ? ` to ${effectiveEnd}` : ''}
-                    {selectedBranch && ` \u2022 ${branches.find((b) => b.branch_id === selectedBranch)?.name || 'Branch'}`}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
+              {overviewTab === 'performance' && (<Card className="flex min-h-0 flex-1 flex-col">
+                <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+                  <div ref={fit.bodyRef} className="min-h-0 flex-1 overflow-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -1226,7 +1145,7 @@ function StaffPerformancePage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {employees.map((e) => (
+                      {perfPaged.pageItems.map((e) => (
                         <TableRow
                           key={e.employee_id}
                           className="cursor-pointer hover:bg-muted/50"
@@ -1250,7 +1169,12 @@ function StaffPerformancePage() {
                           </TableCell>
                           {canSeeFinancials && showServiceEarningsCard && (
                             <TableCell className="text-right font-bold">
-                              {formatCurrency(e.revenue_generated - (e.product_incentives || 0))}
+                              <div className="flex items-center justify-end gap-3">
+                                {formatCurrency(e.revenue_generated - (e.product_incentives || 0))}
+                                <div className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-muted lg:block" aria-hidden="true">
+                                  <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(2, Math.round(((e.revenue_generated - (e.product_incentives || 0)) / topEarning) * 100))}%` }} />
+                                </div>
+                              </div>
                             </TableCell>
                           )}
                           {canSeeFinancials && (
@@ -1272,34 +1196,11 @@ function StaffPerformancePage() {
                       ))}
                     </TableBody>
                   </Table>
+                  </div>
+                  <div className="flex items-center justify-between border-t px-3 py-2 text-xs text-muted-foreground"><span>{employees.length} employees</span><Pager {...perfPaged} /></div>
                 </CardContent>
-              </Card>
+              </Card>)}
 
-              {canSeeFinancials && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-base">Revenue by Employee</CardTitle>
-                    <CardDescription>
-                      Service earnings vs product sales per employee
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <MultiBarChart
-                      data={employees.slice(0, 15).map((e) => ({
-                        employee_name: e.employee_name,
-                        ...(showServiceEarningsCard ? { service_earnings: e.revenue_generated - (e.product_incentives || 0) } : {}),
-                        product_sales: e.product_sales || 0,
-                      }))}
-                      bars={[
-                        ...(showServiceEarningsCard ? [{ dataKey: 'service_earnings', name: 'Service Earnings', color: '#6366f1' }] : []),
-                        { dataKey: 'product_sales', name: 'Product Sales', color: '#10b981' },
-                      ]}
-                      xKey="employee_name"
-                      height={Math.max(250, Math.min(employees.length, 15) * 30)}
-                    />
-                  </CardContent>
-                </Card>
-              )}
             </>
           )}
 
@@ -1317,7 +1218,107 @@ function StaffPerformancePage() {
           )}
 
           {/* Product Incentive Report (owners only) */}
-          {canSeeFinancials && <Card id="product-incentives">
+          {canSeeFinancials && activeEmployee && detailTab === 'incentives' && (
+            <Card className="flex min-h-0 flex-1 overflow-hidden">
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex items-end justify-between gap-3 border-b px-4 py-3">
+                  <div>
+                    <h2 className="text-base font-semibold">Product incentives</h2>
+                    <p className="text-xs text-muted-foreground">{incentiveSummary.record_count || 0} bills · {formatCurrency(incentiveSummary.total_sales || 0)} of products sold</p>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs text-muted-foreground">Total incentive</div>
+                    <div className="text-xl font-bold tabular-nums text-green-700">{formatCurrency(incentiveSummary.total_incentive || 0)}</div>
+                  </div>
+                </div>
+                <div className="min-h-0 flex-1 overflow-auto">
+                  {incentiveLoading ? (
+                    <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+                  ) : (incentiveByEmployee[0]?.records || []).length === 0 ? (
+                    <p className="py-10 text-center text-sm text-muted-foreground">No product incentives in this period</p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Bill #</TableHead><TableHead>Date</TableHead><TableHead>Product</TableHead>
+                          <TableHead className="text-right">Sale</TableHead><TableHead className="text-right">%</TableHead><TableHead className="text-right">Incentive</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {incentiveByEmployee[0].records.map((r) => (
+                          <TableRow key={r.incentive_id}>
+                            <TableCell className="text-sm">{r.bill_number}</TableCell>
+                            <TableCell className="text-sm">{r.bill_date ? new Date(r.bill_date).toLocaleDateString('en-IN', { timeZone: 'UTC', day: '2-digit', month: 'short' }) : '—'}</TableCell>
+                            <TableCell>{r.product_name}</TableCell>
+                            <TableCell className="text-right tabular-nums">{formatCurrency(r.sale_amount)}</TableCell>
+                            <TableCell className="text-right tabular-nums text-muted-foreground">{r.percentage}%</TableCell>
+                            <TableCell className="text-right font-medium tabular-nums text-green-700">{formatCurrency(r.incentive_amount)}</TableCell>
+                          </TableRow>
+                        ))}
+                        <TableRow className="border-t-2 bg-muted/40 font-semibold">
+                          <TableCell>Total</TableCell><TableCell /><TableCell />
+                          <TableCell className="text-right tabular-nums">{formatCurrency(incentiveSummary.total_sales || 0)}</TableCell><TableCell />
+                          <TableCell className="text-right tabular-nums text-green-700">{formatCurrency(incentiveSummary.total_incentive || 0)}</TableCell>
+                        </TableRow>
+                      </TableBody>
+                    </Table>
+                  )}
+                </div>
+              </div>
+              {isOwner && staffIncentivePeriod && (() => {
+                const r = staffIncentiveByEmployee.get(activeEmployeeId)
+                const line = (label, v) => (<div className="flex items-center justify-between border-b px-3 py-2 text-sm last:border-b-0"><span>{label}</span><span className="tabular-nums">{formatCurrency(v)}</span></div>)
+                return (
+                  <aside className="hidden w-[340px] shrink-0 overflow-auto border-l p-4 lg:block" aria-label="Staff incentive">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-base font-semibold">Staff incentive</h2>
+                      <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">Owner only</span>
+                    </div>
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      <SelectField aria-label="Year" className="h-9 rounded-md border bg-background px-2 text-sm" value={staffIncentivePeriod.year}
+                        onChange={(e) => pickIncentiveMonth(Number(e.target.value), staffIncentivePeriod.month)}>
+                        {[0, 1, 2].map((d) => { const y = new Date().getFullYear() - d; return <option key={y} value={y}>{y}</option> })}
+                      </SelectField>
+                      <SelectField aria-label="Month" className="h-9 rounded-md border bg-background px-2 text-sm" value={staffIncentivePeriod.month}
+                        onChange={(e) => pickIncentiveMonth(staffIncentivePeriod.year, Number(e.target.value))}>
+                        {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2000, i, 1).toLocaleString('en-IN', { month: 'long' })}</option>)}
+                      </SelectField>
+                      <SelectField aria-label="Branch" className="h-9 rounded-md border bg-background px-2 text-sm" value={selectedBranch}
+                        onChange={(e) => update({ branch: e.target.value, employee: '', focus: '' })}>
+                        <option value="">All</option>
+                        {branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}
+                      </SelectField>
+                    </div>
+                    <p className="mt-2 text-xs text-muted-foreground">{rangeLabel(effectiveStart, effectiveEnd)}</p>
+                    {!r ? (
+                      <p className="mt-4 text-sm text-muted-foreground">No staff incentive for this period.</p>
+                    ) : (
+                      <>
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          <div className="rounded-lg bg-muted/50 p-2.5"><div className="text-xs text-muted-foreground">Earnings</div><div className="font-semibold tabular-nums">{formatCurrency(Number(r.service_revenue || 0))}</div></div>
+                          <div className="rounded-lg bg-muted/50 p-2.5"><div className="text-xs text-muted-foreground">Stars</div><div className="font-semibold tabular-nums text-amber-700">{Math.round(Number(r.total_stars || 0))} ★</div></div>
+                        </div>
+                        <div className="mt-3 overflow-hidden rounded-lg border">
+                          {line('Target bonus', Number(r.target_incentive || 0))}
+                          {line('Star bonus', Number(r.monthly_star_incentive || 0))}
+                          {line('Daily bonus', Number(r.daily_incentive || 0) + Number(r.daily_star_incentive || 0))}
+                          {line('Punctuality', Number(r.punctuality_amount || 0))}
+                          {Number(r.female_incentive || 0) > 0 && line('Female add-ons', Number(r.female_incentive))}
+                          <div className="flex items-center justify-between bg-muted/40 px-3 py-2.5 font-semibold"><span>Total payout</span><span className="tabular-nums">{formatCurrency(Number(r.total_incentive || 0))}</span></div>
+                        </div>
+                      </>
+                    )}
+                    <button type="button" className="mt-3 text-sm text-primary hover:underline" onClick={() => { update({ focus: '', all: '1' }); setOverviewTab('staff') }}>
+                      See all employees' payouts →
+                    </button>
+                  </aside>
+                )
+              })()}
+            </Card>
+          )}
+
+          {canSeeFinancials && !activeEmployee && overviewTab === 'product' && <Card id="product-incentives">
+
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
                 <IndianRupee className="h-4 w-4" />
@@ -1401,7 +1402,7 @@ function StaffPerformancePage() {
             </CardContent>
           </Card>}
 
-          {isOwner && staffIncentivePeriod && (
+          {isOwner && staffIncentivePeriod && !activeEmployee && overviewTab === 'staff' && (
             <StaffIncentivesSection
               id="staff-incentives"
               embedded

@@ -1,34 +1,26 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { expenseService } from '@/services/expense.service'
 import { branchService } from '@/services/branch.service'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { usePaged } from '@/components/ui/pager'
+import { useFitRows } from '@/hooks/useFitRows'
+import { useDebounced } from '@/hooks/useDebounced'
 import { Badge } from '@/components/ui/badge'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { formatDateStored, formatCurrency } from '@/lib/utils'
 import { addDays, istTodayStr, rangeFor } from '@/components/reports/reportRange'
 import {
   Plus,
-  Search,
-  Loader2,
   Wallet,
   Pencil,
   Trash2,
   Filter,
   X,
-  IndianRupee,
-  Hash,
   Tag,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -82,7 +74,8 @@ function ExpensesPage() {
   const canDeleteExpense = can('expenses.manage')
 
   const navigate = useNavigate()
-  const searchRef = useRef(null)
+  const fit = useFitRows()
+  const { pageSize } = fit
 
   // Tab state
   const [activeTab, setActiveTab] = useSessionState('expenses.tab', 'expenses')
@@ -117,10 +110,11 @@ function ExpensesPage() {
   const allCategories = categoriesData?.data || []
 
   // Build query params for expenses
+  const searchD = useDebounced(search.trim())
   const queryParams = {
     page,
-    limit: 20,
-    search: search || undefined,
+    limit: pageSize,
+    search: searchD || undefined,
     exclude_categories: categoryExclude.length ? categoryExclude.join(',') : undefined,
     payment_mode: paymentMode || undefined,
     start_date: startDate || undefined,
@@ -129,9 +123,11 @@ function ExpensesPage() {
   }
 
   // Fetch expenses
-  const { data: expensesData, isLoading: expensesLoading, error: expensesError } = useQuery({
+  const { data: expensesData, isLoading: expensesLoading, isFetching: expensesFetching, error: expensesError } = useQuery({
     queryKey: ['expenses', queryParams],
     queryFn: () => expenseService.getExpenses(queryParams),
+    enabled: pageSize != null && activeTab === 'expenses', // wait for the first measurement: one request, not two
+    placeholderData: (prev) => prev,
   })
   const expenses = expensesData?.data || []
   const pagination = expensesData?.pagination || { page: 1, total_pages: 1, total: 0 }
@@ -186,6 +182,9 @@ function ExpensesPage() {
     },
   })
 
+  useEffect(() => { setPage(1) }, [pageSize]) // eslint-disable-line react-hooks/exhaustive-deps
+  const categoriesPaged = usePaged(allCategories, pageSize ?? 20)
+
   const hasActiveFilters = startDate || endDate || paymentMode || branchFilter || categoryExclude.length > 0
 
   const clearFilters = () => {
@@ -219,456 +218,216 @@ function ExpensesPage() {
     setCategoryModalOpen(true)
   }
 
-  // Keyboard shortcuts: N = new, / = search (ignored while typing or a dialog is open)
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const t = e.target
-      if (t?.closest?.('input, textarea, select, [contenteditable="true"]')) return
-      if (document.querySelector('[role="dialog"]')) return
-      if (e.key === '/' && activeTab === 'expenses') {
-        e.preventDefault()
-        searchRef.current?.focus()
-      } else if (e.key.toLowerCase() === 'n') {
-        e.preventDefault()
-        if (activeTab === 'expenses') handleAddExpense()
-        else if (canCreateCategory) handleAddCategory()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
 
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Expenses</h1>
-          <p className="text-gray-500">Track and manage salon expenses</p>
-        </div>
-        {activeTab === 'expenses' ? (
-          <Can permission="expenses.manage"><Button onClick={handleAddExpense}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Expense <kbd className="ml-2 rounded bg-white/20 px-1 text-[10px]">N</kbd>
-          </Button></Can>
-        ) : canCreateCategory ? (
-          <Button onClick={handleAddCategory}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Category
+  const askDeleteExpense = async (expense) => {
+    if (await confirmAction('Delete this expense?')) deleteExpenseMutation.mutate(expense.id)
+  }
+  const askDeleteCategory = async (cat) => {
+    if (await confirmAction(`Delete category "${cat.name}"?`)) deleteCategoryMutation.mutate(cat.id)
+  }
+  const canDeleteCategory = (cat) => can('expenses.categories_delete') && (cat.expense_count ?? 0) === 0
+  const toggleCategory = (cat) => toggleCategoryMutation.mutate({ id: cat.id, is_active: !cat.is_active })
+
+  const tabs = (
+    <div className="inline-flex rounded-lg border bg-muted/40 p-0.5" role="tablist" aria-label="View">
+      {[['expenses', 'Expenses', Wallet], ['categories', 'Categories', Tag]].map(([key, label, Icon]) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === key}
+          onClick={() => setActiveTab(key)}
+          className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${activeTab === key ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          <Icon className="h-4 w-4" />{label}
+        </button>
+      ))}
+    </div>
+  )
+  const modals = (
+    <ExpenseCategoryModal open={categoryModalOpen} onOpenChange={setCategoryModalOpen} category={selectedCategory} />
+  )
+  const addKey = 'ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground'
+
+  if (activeTab === 'categories') {
+    return (
+      <DataList
+        key="categories"
+        fit={fit}
+        title="Expenses"
+        subtitle="Expense categories."
+        headerActions={canCreateCategory ? (
+          <Button size="sm" onClick={handleAddCategory}>
+            <Plus className="mr-1.5 h-4 w-4" />Add category<Kbd className={addKey}>a</Kbd>
           </Button>
         ) : null}
-      </div>
+        tabs={tabs}
+        columns={[
+          { header: 'Name', className: 'font-medium', cell: (c) => c.name },
+          { header: 'Description', className: 'text-gray-500', cell: (c) => c.description || '—' },
+          {
+            header: 'Status', wrap: true, actions: true,
+            cell: (c) => canCreateCategory ? (
+              <button type="button" onClick={() => toggleCategory(c)} disabled={toggleCategoryMutation.isPending} aria-label={`${c.is_active ? 'Deactivate' : 'Activate'} ${c.name}`}>
+                <Badge variant={c.is_active ? 'success' : 'secondary'} className="cursor-pointer">{c.is_active ? 'Active' : 'Inactive'}</Badge>
+              </button>
+            ) : (
+              <Badge variant={c.is_active ? 'success' : 'secondary'}>{c.is_active ? 'Active' : 'Inactive'}</Badge>
+            ),
+          },
+          { header: 'Expenses', className: 'text-right tabular-nums', cell: (c) => c.expense_count ?? 0 },
+          {
+            header: 'Actions', className: 'text-right', actions: true, wrap: true,
+            cell: (c) => (
+              <>
+                {canCreateCategory && <Button variant="ghost" size="sm" aria-label={`Edit ${c.name}`} onClick={() => handleEditCategory(c)}><Pencil className="h-4 w-4" /></Button>}
+                {canDeleteCategory(c) && <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700" aria-label={`Delete ${c.name}`} onClick={() => askDeleteCategory(c)} disabled={deleteCategoryMutation.isPending}><Trash2 className="h-4 w-4" /></Button>}
+              </>
+            ),
+          },
+        ]}
+        rows={categoriesPaged.pageItems}
+        rowKey={(c) => c.id}
+        isLoading={!categoriesData}
+        emptyTitle="No categories yet"
+        paging={{ page: categoriesPaged.page, totalPages: categoriesPaged.totalPages, total: categoriesPaged.total, setPage: categoriesPaged.setPage }}
+        onOpen={canCreateCategory ? handleEditCategory : undefined}
+        actions={{
+          ...(canCreateCategory ? { e: { run: handleEditCategory, label: 'edit' }, t: { run: toggleCategory, label: 'active / inactive' } } : {}),
+          x: { run: (c) => { if (canDeleteCategory(c)) askDeleteCategory(c) }, label: 'delete' },
+        }}
+        global={canCreateCategory ? { a: { run: handleAddCategory, label: 'add category' }, n: { run: handleAddCategory } } : {}}
+        noun="categories"
+      >
+        {modals}
+      </DataList>
+    )
+  }
 
-      {/* Tabs */}
-      <div className="flex gap-1">
-        <Button
-          variant={activeTab === 'expenses' ? 'default' : 'outline'}
-          size="sm"
-          onClick={() => setActiveTab('expenses')}
-        >
-          <Wallet className="h-4 w-4 mr-2" />
-          Expenses
-        </Button>
-        <Button
-          variant={activeTab === 'categories' ? 'default' : 'outline'}
-          size="sm"
-          onClick={() => setActiveTab('categories')}
-        >
-          <Tag className="h-4 w-4 mr-2" />
-          Categories
-        </Button>
-      </div>
-
-      {activeTab === 'expenses' ? (
-        <>
-          {/* Search + Filters */}
-          <Card>
-            <CardContent className="p-4 space-y-3">
-              <div className="flex gap-4">
-                <div className="relative flex-1">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                  <Input
-                    ref={searchRef}
-                    placeholder="Search expenses... (press /)"
-                    className="pl-10"
-                    value={search}
-                    onChange={(e) => {
-                      setSearch(e.target.value)
-                      setPage(1)
-                    }}
-                  />
-                </div>
-                <Button
-                  variant={showFilters ? 'default' : 'outline'}
-                  onClick={() => setShowFilters(!showFilters)}
-                >
-                  <Filter className="h-4 w-4 mr-2" />
-                  Filters
-                  {hasActiveFilters && (
-                    <span className="ml-1 h-2 w-2 bg-white rounded-full inline-block" />
-                  )}
-                </Button>
-              </div>
-
-              {showFilters && (
-                <div className="border-t pt-3 space-y-3">
-                  {/* Date Presets */}
-                  <div className="flex flex-wrap gap-2 items-center">
-                    <span className="text-sm text-gray-500 mr-1">Quick:</span>
-                    {DATE_PRESETS.map((preset) => (
-                      <Button
-                        key={preset.label}
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-xs"
-                        onClick={() => applyDatePreset(preset)}
-                      >
-                        {preset.label}
-                      </Button>
-                    ))}
-                  </div>
-
-                  {/* Filter row */}
-                  <div className="flex flex-wrap gap-4 items-end">
-                    <div>
-                      <Label className="text-xs text-gray-500 mb-1 block">From Date</Label>
-                      <Input
-                        type="date"
-                        value={startDate}
-                        onChange={(e) => { setStartDate(e.target.value); setPage(1) }}
-                        className="w-[160px] h-9"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs text-gray-500 mb-1 block">To Date</Label>
-                      <Input
-                        type="date"
-                        value={endDate}
-                        onChange={(e) => { setEndDate(e.target.value); setPage(1) }}
-                        className="w-[160px] h-9"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs text-gray-500 mb-1 block">Category</Label>
-                      <CategoryFilter
-                        categories={allCategories}
-                        excluded={categoryExclude}
-                        onChange={(next) => { setCategoryExclude(next); setPage(1) }}
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs text-gray-500 mb-1 block">Payment Mode</Label>
-                      <SelectField
-                        className="h-9 px-3 border rounded-md text-sm min-w-[130px]"
-                        value={paymentMode}
-                        onChange={(e) => { setPaymentMode(e.target.value); setPage(1) }}
-                      >
-                        {PAYMENT_MODES.map((m) => (
-                          <option key={m.value} value={m.value}>{m.label}</option>
-                        ))}
-                      </SelectField>
-                    </div>
-                    {isOwner && (
-                      <div>
-                        <Label className="text-xs text-gray-500 mb-1 block">Branch</Label>
-                        <SelectField
-                          className="h-9 px-3 border rounded-md text-sm min-w-[150px]"
-                          value={branchFilter}
-                          onChange={(e) => { setBranchFilter(e.target.value); setPage(1) }}
-                        >
-                          <option value="">All Branches</option>
-                          {branches.map((b) => (
-                            <option key={b.branch_id} value={b.branch_id}>{b.name}</option>
-                          ))}
-                        </SelectField>
-                      </div>
-                    )}
-                    {hasActiveFilters && (
-                      <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9">
-                        <X className="h-4 w-4 mr-1" />
-                        Clear
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Summary Section (Owner only) */}
-          {isOwner && summary && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-red-100 rounded-lg">
-                      <IndianRupee className="h-5 w-5 text-red-600" />
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-500">Total Expenses</p>
-                      <p className="text-xl font-bold">{formatCurrency(summary.total_amount || 0)}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 bg-blue-100 rounded-lg">
-                      <Hash className="h-5 w-5 text-blue-600" />
-                    </div>
-                    <div>
-                      <p className="text-sm text-gray-500">Expense Count</p>
-                      <p className="text-xl font-bold">{summary.total_count || 0}</p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+  const filterControls = (
+    <>
+      <Button size="sm" variant={showFilters ? 'default' : 'outline'} onClick={() => setShowFilters(!showFilters)}>
+        <Filter className="mr-1.5 h-4 w-4" />Filters
+        {hasActiveFilters && <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-400" />}
+      </Button>
+      {showFilters && (
+        <div className="flex w-full flex-wrap items-end gap-3 border-t pt-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {DATE_PRESETS.map((preset) => (
+              <Button key={preset.label} variant="outline" size="sm" className="h-8 text-xs" onClick={() => applyDatePreset(preset)}>{preset.label}</Button>
+            ))}
+          </div>
+          <div>
+            <Label className="mb-1 block text-xs text-gray-500">From</Label>
+            <Input type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); setPage(1) }} className="h-9 w-[150px]" />
+          </div>
+          <div>
+            <Label className="mb-1 block text-xs text-gray-500">To</Label>
+            <Input type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); setPage(1) }} className="h-9 w-[150px]" />
+          </div>
+          <div>
+            <Label className="mb-1 block text-xs text-gray-500">Category</Label>
+            <CategoryFilter categories={allCategories} excluded={categoryExclude} onChange={(next) => { setCategoryExclude(next); setPage(1) }} />
+          </div>
+          <div>
+            <Label className="mb-1 block text-xs text-gray-500">Payment mode</Label>
+            <SelectField className="h-9 min-w-[130px] rounded-md border px-3 text-sm" value={paymentMode} onChange={(e) => { setPaymentMode(e.target.value); setPage(1) }}>
+              {PAYMENT_MODES.map((m) => (<option key={m.value} value={m.value}>{m.label}</option>))}
+            </SelectField>
+          </div>
+          {isOwner && (
+            <div>
+              <Label className="mb-1 block text-xs text-gray-500">Branch</Label>
+              <SelectField className="h-9 min-w-[150px] rounded-md border px-3 text-sm" value={branchFilter} onChange={(e) => { setBranchFilter(e.target.value); setPage(1) }}>
+                <option value="">All Branches</option>
+                {branches.map((b) => (<option key={b.branch_id} value={b.branch_id}>{b.name}</option>))}
+              </SelectField>
             </div>
           )}
-
-          {/* Expenses Table */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Wallet className="h-5 w-5" />
-                Expenses
-                <Badge variant="secondary" className="ml-2">
-                  {pagination.total} total
-                </Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {expensesLoading ? (
-                <div className="flex items-center justify-center py-10">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                </div>
-              ) : expensesError ? (
-                <div className="text-center py-10 text-red-500">
-                  Error loading expenses. Please try again.
-                </div>
-              ) : expenses.length === 0 ? (
-                <div className="text-center py-10 text-gray-500">
-                  No expenses found. Add your first expense!
-                </div>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead>Description</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Mode</TableHead>
-                      {isOwner && <TableHead>Branch</TableHead>}
-                      <TableHead>Created By</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {expenses.map((expense) => (
-                      <TableRow key={expense.id}>
-                        <TableCell className="whitespace-nowrap">
-                          {formatDateStored(expense.expense_date)}
-                          {expense.expense_time && (
-                            <span className="text-xs text-muted-foreground ml-1">{expense.expense_time}</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{expense.category_name}</Badge>
-                          {expense.other_category_text && (
-                            <span className="text-xs text-gray-500 ml-1">({expense.other_category_text})</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="max-w-[200px] truncate">
-                          {expense.description || expense.vendor_name || '—'}
-                        </TableCell>
-                        <TableCell className="font-bold">
-                          {formatCurrency(expense.amount)}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="secondary">
-                            {PAYMENT_MODE_LABELS[expense.payment_mode] || expense.payment_mode}
-                          </Badge>
-                          {expense.upi_account_name && (
-                            <span className="text-xs text-gray-500 ml-1">({expense.upi_account_name})</span>
-                          )}
-                          {expense.other_payment_mode_text && (
-                            <span className="text-xs text-gray-500 ml-1">({expense.other_payment_mode_text})</span>
-                          )}
-                        </TableCell>
-                        {isOwner && (
-                          <TableCell>{expense.branch_name}</TableCell>
-                        )}
-                        <TableCell className="truncate max-w-[100px]">
-                          {expense.created_by_name}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleEditExpense(expense)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            {canDeleteExpense && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-red-600 hover:text-red-700"
-                                onClick={async () => {
-                                  if (await confirmAction('Delete this expense?')) {
-                                    deleteExpenseMutation.mutate(expense.id)
-                                  }
-                                }}
-                                disabled={deleteExpenseMutation.isPending}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-
-              {/* Pagination */}
-              {pagination.total_pages > 1 && (
-                <div className="flex items-center justify-between mt-4">
-                  <p className="text-sm text-gray-500">
-                    Page {pagination.page} of {pagination.total_pages}
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      disabled={page === 1}
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPage((p) => Math.min(pagination.total_pages, p + 1))}
-                      disabled={page === pagination.total_pages}
-                    >
-                      Next
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </>
-      ) : (
-        /* Categories Tab */
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Tag className="h-5 w-5" />
-              Expense Categories
-              <Badge variant="secondary" className="ml-2">
-                {allCategories.length} total
-              </Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {allCategories.length === 0 ? (
-              <div className="text-center py-10 text-gray-500">
-                No categories found.
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Expenses</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {allCategories.map((cat) => (
-                    <TableRow key={cat.id}>
-                      <TableCell className="font-medium">{cat.name}</TableCell>
-                      <TableCell className="text-gray-500">
-                        {cat.description || '—'}
-                      </TableCell>
-                      <TableCell>
-                        {canCreateCategory ? (
-                          <button
-                            onClick={() =>
-                              toggleCategoryMutation.mutate({
-                                id: cat.id,
-                                is_active: !cat.is_active,
-                              })
-                            }
-                            disabled={toggleCategoryMutation.isPending}
-                          >
-                            <Badge
-                              variant={cat.is_active ? 'success' : 'secondary'}
-                              className="cursor-pointer"
-                            >
-                              {cat.is_active ? 'Active' : 'Inactive'}
-                            </Badge>
-                          </button>
-                        ) : (
-                          <Badge variant={cat.is_active ? 'success' : 'secondary'}>
-                            {cat.is_active ? 'Active' : 'Inactive'}
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell>{cat.expense_count ?? 0}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          {canCreateCategory && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleEditCategory(cat)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                          )}
-                          {can('expenses.categories_delete') && (cat.expense_count ?? 0) === 0 && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-red-600 hover:text-red-700"
-                              onClick={async () => {
-                                if (await confirmAction(`Delete category "${cat.name}"?`)) {
-                                  deleteCategoryMutation.mutate(cat.id)
-                                }
-                              }}
-                              disabled={deleteCategoryMutation.isPending}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" onClick={clearFilters} className="h-9"><X className="mr-1 h-4 w-4" />Clear</Button>
+          )}
+        </div>
       )}
+    </>
+  )
 
-      {/* Modals */}
-      <ExpenseCategoryModal
-        open={categoryModalOpen}
-        onOpenChange={setCategoryModalOpen}
-        category={selectedCategory}
-      />
-    </div>
+  return (
+    <DataList
+      key="expenses"
+      fit={fit}
+      title="Expenses"
+      subtitle="Track and manage salon expenses."
+      headerActions={
+        <Can permission="expenses.manage">
+          <Button size="sm" onClick={handleAddExpense}>
+            <Plus className="mr-1.5 h-4 w-4" />Add expense<Kbd className={addKey}>a</Kbd>
+          </Button>
+        </Can>
+      }
+      tabs={tabs}
+      summary={isOwner && summary ? (
+        <span className="flex gap-4 text-sm">
+          <span><b className="tabular-nums">{formatCurrency(summary.total_amount || 0)}</b> <span className="text-muted-foreground">total</span></span>
+          <span><b className="tabular-nums">{summary.total_count || 0}</b> <span className="text-muted-foreground">expenses</span></span>
+        </span>
+      ) : null}
+      search={{ value: search, onChange: (v) => { setSearch(v); setPage(1) }, placeholder: 'Search expenses...' }}
+      filters={filterControls}
+      columns={[
+        {
+          header: 'Date', className: 'whitespace-nowrap',
+          cell: (x) => (<>{formatDateStored(x.expense_date)}{x.expense_time && <span className="ml-1 text-xs text-muted-foreground">{x.expense_time}</span>}</>),
+        },
+        {
+          header: 'Category', wrap: true,
+          cell: (x) => (<><Badge variant="outline">{x.category_name}</Badge>{x.other_category_text && <span className="ml-1 text-xs text-gray-500">({x.other_category_text})</span>}</>),
+        },
+        { header: 'Description', className: 'max-w-[220px]', cell: (x) => x.description || x.vendor_name || '—' },
+        { header: 'Amount', className: 'text-right font-bold tabular-nums', cell: (x) => formatCurrency(x.amount) },
+        {
+          header: 'Mode', wrap: true,
+          cell: (x) => (
+            <>
+              <Badge variant="secondary">{PAYMENT_MODE_LABELS[x.payment_mode] || x.payment_mode}</Badge>
+              {x.upi_account_name && <span className="ml-1 text-xs text-gray-500">({x.upi_account_name})</span>}
+              {x.other_payment_mode_text && <span className="ml-1 text-xs text-gray-500">({x.other_payment_mode_text})</span>}
+            </>
+          ),
+        },
+        ...(isOwner ? [{ header: 'Branch', cell: (x) => x.branch_name }] : []),
+        { header: 'Created by', className: 'max-w-[120px]', cell: (x) => x.created_by_name },
+        {
+          header: 'Actions', className: 'text-right', actions: true, wrap: true,
+          cell: (x) => (
+            <>
+              <Button variant="ghost" size="sm" aria-label="Edit expense" onClick={() => handleEditExpense(x)}><Pencil className="h-4 w-4" /></Button>
+              {canDeleteExpense && <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700" aria-label="Delete expense" onClick={() => askDeleteExpense(x)} disabled={deleteExpenseMutation.isPending}><Trash2 className="h-4 w-4" /></Button>}
+            </>
+          ),
+        },
+      ]}
+      rows={expenses}
+      rowKey={(x) => x.id}
+      isLoading={expensesLoading}
+      isFetching={expensesFetching}
+      error={expensesError}
+      errorText="Could not load expenses. Try again."
+      emptyTitle="No expenses yet"
+      emptyHint="Press a to add your first expense."
+      filtered={!!searchD || !!hasActiveFilters}
+      onClearFilters={clearFilters}
+      paging={{ page, totalPages: pagination.total_pages || 1, total: pagination.total, setPage }}
+      onOpen={handleEditExpense}
+      actions={{
+        e: { run: handleEditExpense, label: 'edit' },
+        ...(canDeleteExpense ? { x: { run: askDeleteExpense, label: 'delete' } } : {}),
+      }}
+      global={{ a: { run: handleAddExpense, label: 'add expense' }, n: { run: handleAddExpense } }}
+      noun="expenses"
+    >
+      {modals}
+    </DataList>
   )
 }
 

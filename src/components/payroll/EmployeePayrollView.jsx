@@ -425,7 +425,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours, showMoney
   for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86400000) {
     const date = new Date(t).toISOString().slice(0, 10)
     const found = rows.filter((r) => r.date === date)
-    for (const [i, r] of (found.length ? found : [null]).entries()) columns.push({ key: `${date}-${i}`, date, r, sunday: new Date(t).getUTCDay() === 0 })
+    for (const [i, r] of (found.length ? found : [null]).entries()) columns.push({ key: `${date}-${i}`, date, r, first: i === 0, multi: found.length > 1, sunday: new Date(t).getUTCDay() === 0 })
   }
   const count = (kind) => rows.filter((r) => r.kind === kind).length
   const notes = rows.filter((r) => r.notes)
@@ -451,6 +451,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours, showMoney
                     <button type="button" disabled={!onEdit} onClick={() => onEdit(c)} title={c.r?.branch || undefined} aria-label={`Change attendance for ${day(c.date)}`} className="block w-full py-1 enabled:cursor-pointer enabled:hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       {d.getUTCDate()} {MONTHS[d.getUTCMonth()]}
                       <span className="block text-[9px] font-normal text-muted-foreground">{d.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</span>
+                      {c.multi && c.r?.branch && <span className="block truncate px-0.5 text-[9px] font-normal text-primary">{c.r.branch}</span>}
                     </button>
                   </th>
                 )
@@ -462,7 +463,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours, showMoney
             {dayRows.map(([label, cell]) => (
               <tr key={label} className="group border-t">
                 <th className="sticky left-0 z-10 border-r-2 bg-card px-2 py-2 text-right text-xs font-normal group-hover:bg-blue-100 group-hover:font-semibold">{label}</th>
-                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums group-hover:bg-blue-100 ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : billCell(c.date)}</td>)}
+                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums group-hover:bg-blue-100 ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : (c.first ? billCell(c.date) : '')}</td>)}
                 <td className="sticky right-0 z-10 bg-slate-100 py-2 text-xs font-semibold tabular-nums group-hover:bg-blue-100 shadow-[inset_1px_0_0_0_#94a3b8]">{rowTotal(label, rows, shortHours)}</td>
               </tr>
             ))}

@@ -3,13 +3,13 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { billService } from '@/services/bill.service'
 import { branchService } from '@/services/branch.service'
-import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { usePaged } from '@/components/ui/pager'
+import { useFitRows } from '@/hooks/useFitRows'
 import { SearchableSelect } from '@/components/ui/searchable-select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Search, UserCheck, Loader2, RefreshCw } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 const STATUS_CONFIG = {
@@ -114,22 +114,20 @@ function EmployeeStatusPage() {
     })
   }
 
+  const fit = useFitRows()
+  // One line per assignment (flattened across employees); the API returns the whole day, so page it on screen.
+  const rows = filteredEmployees.flatMap((emp) => emp.assignments.map((a) => ({ emp, a })))
+  const paged = usePaged(rows, fit.pageSize ?? 20)
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Employee Status</h1>
-          <p className="text-sm text-gray-500">Today's service assignments — click Started to mark complete</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => refetch()}
-            disabled={isFetching}
-          >
-            Refresh
+    <DataList
+      fit={fit}
+      title="Employee Status"
+      subtitle="Today's service assignments. Click Started (or press c) to mark complete."
+      headerActions={
+        <>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            Refresh<Kbd className="ml-2">r</Kbd>
           </Button>
           {isOwner && branches.length > 0 && (
             <SearchableSelect
@@ -140,85 +138,56 @@ function EmployeeStatusPage() {
               triggerClassName="w-52"
             />
           )}
-        </div>
-      </div>
-
-      {/* Search */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex gap-4">
-            <div className="relative flex-1">
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by employee, customer, service or bill..."
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Content */}
-      {isLoading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-        </div>
-      ) : filteredEmployees.length === 0 ? (
-        <Card>
-          <CardContent className="py-16 text-center text-muted-foreground">
-            <p className="font-medium">No services in progress or completed today</p>
-            <p className="text-sm mt-1">Services assigned to employees will appear here</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Employee</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Service</TableHead>
-                  <TableHead>Bill #</TableHead>
-                  <TableHead className="text-center w-32">Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredEmployees.flatMap((emp) =>
-                  emp.assignments.map((a, idx) => (
-                    <TableRow key={`${emp.employee_id}-${a.item_id}`}>
-                      <TableCell className="font-medium">
-                        <div className="flex items-center gap-2">
-                          <div className="h-7 w-7 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xs font-bold shrink-0">
-                            {emp.employee_name?.charAt(0)?.toUpperCase()}
-                          </div>
-                          <span>{emp.employee_name}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>{a.customer_name}</TableCell>
-                      <TableCell>{a.service_name}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground font-mono">
-                        {a.bill_number}
-                        {a.bill_status && a.bill_status !== 'completed' && (
-                          <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-amber-700"title="The bill is not paid yet; the service can still be completed" >Unpaid</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <StatusBadge
-                          status={a.status}
-                          loading={completingItemId === a.item_id}
-                          onClick={() => handleComplete(a, emp.employee_id)}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      )}
-    </div>
+        </>
+      }
+      search={{ value: search, onChange: setSearch, placeholder: 'Search by employee, customer, service or bill...' }}
+      columns={[
+        {
+          header: 'Employee', className: 'font-medium',
+          cell: ({ emp }) => (
+            <span className="inline-flex items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                {emp.employee_name?.charAt(0)?.toUpperCase()}
+              </span>
+              {emp.employee_name}
+            </span>
+          ),
+        },
+        { header: 'Customer', cell: ({ a }) => a.customer_name },
+        { header: 'Service', cell: ({ a }) => a.service_name },
+        {
+          header: 'Bill #', className: 'font-mono text-xs text-muted-foreground',
+          cell: ({ a }) => (
+            <>
+              {a.bill_number}
+              {a.bill_status && a.bill_status !== 'completed' && (
+                <span className="ml-2 rounded-full bg-amber-100 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-amber-700" title="The bill is not paid yet; the service can still be completed">Unpaid</span>
+              )}
+            </>
+          ),
+        },
+        {
+          header: 'Status', className: 'w-32 text-center', wrap: true, actions: true,
+          cell: ({ emp, a }) => (
+            <StatusBadge status={a.status} loading={completingItemId === a.item_id} onClick={() => handleComplete(a, emp.employee_id)} />
+          ),
+        },
+      ]}
+      rows={paged.pageItems}
+      rowKey={({ emp, a }) => `${emp.employee_id}-${a.item_id}`}
+      isLoading={isLoading}
+      isFetching={isFetching && !isLoading}
+      emptyTitle="No services in progress or completed today"
+      emptyHint="Services assigned to employees will appear here"
+      filtered={!!search}
+      onClearFilters={() => setSearch('')}
+      paging={{ page: paged.page, totalPages: paged.totalPages, total: paged.total, setPage: paged.setPage }}
+      actions={{
+        c: { run: ({ emp, a }) => handleComplete(a, emp.employee_id), when: ({ a }) => a.status === 'pending' || a.status === 'in_progress', label: 'complete service' },
+      }}
+      global={{ r: { run: () => { if (!isFetching) refetch() }, label: 'refresh' } }}
+      noun="services"
+    />
   )
 }
 

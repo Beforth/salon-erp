@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, RefreshCw, Clock, CheckCircle2, XCircle, SkipForward } from 'lucide-react'
+import { RefreshCw, Clock, CheckCircle2, XCircle, SkipForward } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { useFitRows } from '@/hooks/useFitRows'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -53,7 +54,9 @@ export default function JobsPage() {
   const [jobName, setJobName] = useState('all')
   const [page, setPage] = useState(1)
   const [detailId, setDetailId] = useState(null)
-  const pageSize = 50
+  const fit = useFitRows()
+  const { pageSize } = fit
+  useEffect(() => { setPage(1) }, [pageSize])
 
   const queryParams = {
     page,
@@ -62,10 +65,12 @@ export default function JobsPage() {
     ...(jobName !== 'all' ? { job_name: jobName } : {}),
   }
 
-  const { data: runsData, isLoading, refetch, isFetching } = useQuery({
+  const { data: runsData, isLoading, refetch, isFetching, error } = useQuery({
     queryKey: ['jobRuns', queryParams],
     queryFn: () => jobRunService.list(queryParams),
     refetchInterval: 30_000,
+    enabled: pageSize != null,
+    placeholderData: (prev) => prev,
   })
 
   const { data: namesData } = useQuery({
@@ -91,159 +96,91 @@ export default function JobsPage() {
   const scheduled = scheduledData?.data?.scheduled || []
   const detail = detailData?.data
 
+  const refresh = () => { if (!isFetching) refetch() }
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Jobs</h1>
-          <p className="text-gray-500">Scheduler execution history. Records kept for 30 days.</p>
-        </div>
-        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-          <RefreshCw className={`h-4 w-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
-          Refresh
+    <DataList
+      fit={fit}
+      title="Jobs"
+      subtitle="Scheduler execution history. Records kept for 30 days."
+      headerActions={(
+        <Button variant="outline" size="sm" onClick={refresh} disabled={isFetching}>
+          <RefreshCw className={`mr-1.5 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} />
+          Refresh<Kbd className="ml-2">r</Kbd>
         </Button>
-      </div>
-
-      {/* Currently scheduled jobs */}
-      <Card>
-        <CardContent className="p-4">
-          <h2 className="text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">Currently scheduled</h2>
+      )}
+      tabs={(
+        <Tabs value={statusTab} onValueChange={(v) => { setStatusTab(v); setPage(1) }}>
+          <TabsList className="h-auto flex-wrap justify-start">
+            <TabsTrigger value="all">All</TabsTrigger>
+            <TabsTrigger value="succeeded">Succeeded</TabsTrigger>
+            <TabsTrigger value="failed">Failed</TabsTrigger>
+            <TabsTrigger value="running">Running</TabsTrigger>
+            <TabsTrigger value="skipped">Skipped</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      )}
+      summary={(
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-gray-700">Scheduled</span>
           {scheduled.length === 0 ? (
-            <p className="text-sm text-gray-500">No jobs scheduled.</p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {scheduled.map((s) => (
-                <Badge key={s.branchId} variant="secondary" className="font-mono text-xs">
-                  branch {s.branchId.slice(0, 8)} · close {s.closeTime} · cron "{s.cronExpr}"
-                </Badge>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Filters */}
-      <Card>
-        <CardContent className="p-4 flex flex-wrap gap-4 items-end">
-          <div className="flex-1 min-w-[200px]">
-            <Label className="text-xs font-medium text-gray-700 mb-1.5 block">Job</Label>
-            <SearchableSelect
-              options={[{ value: 'all', label: 'All jobs' }, ...names.map(n => ({ value: n, label: n }))]}
-              value={jobName}
-              onChange={(v) => { setJobName(v); setPage(1) }}
-              placeholder="All jobs"
-            />
-          </div>
-          <div>
-            <Label className="text-xs font-medium text-gray-700 mb-1.5 block">Status</Label>
-            <Tabs value={statusTab} onValueChange={(v) => { setStatusTab(v); setPage(1) }}>
-              <TabsList className="h-auto flex-wrap justify-start">
-                <TabsTrigger value="all">All</TabsTrigger>
-                <TabsTrigger value="succeeded">Succeeded</TabsTrigger>
-                <TabsTrigger value="failed">Failed</TabsTrigger>
-                <TabsTrigger value="running">Running</TabsTrigger>
-                <TabsTrigger value="skipped">Skipped</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Run history table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            Execution History
-            {pagination && (
-              <Badge variant="secondary" className="ml-2">
-                {pagination.total} total
+            <span className="text-sm text-gray-500">No jobs scheduled.</span>
+          ) : scheduled.map((s) => (
+            <Badge key={s.branchId} variant="secondary" className="font-mono text-xs">
+              branch {s.branchId.slice(0, 8)} · close {s.closeTime} · cron "{s.cronExpr}"
+            </Badge>
+          ))}
+        </div>
+      )}
+      filters={(
+        <div className="flex min-w-[240px] items-center gap-2">
+          <Label className="text-xs font-medium text-gray-700">Job</Label>
+          <SearchableSelect
+            options={[{ value: 'all', label: 'All jobs' }, ...names.map(n => ({ value: n, label: n }))]}
+            value={jobName}
+            onChange={(v) => { setJobName(v); setPage(1) }}
+            placeholder="All jobs"
+          />
+        </div>
+      )}
+      columns={[
+        { header: 'Started', className: 'whitespace-nowrap font-mono text-xs', cell: (r) => formatDateTime(r.startedAt) },
+        {
+          header: 'Job',
+          cell: (r) => (<><span className="font-medium">{r.jobName}</span>{r.jobKey && <span className="ml-2 font-mono text-xs text-muted-foreground">{r.jobKey}</span>}</>),
+        },
+        { header: 'Trigger', wrap: true, cell: (r) => <Badge variant="outline" className="capitalize">{r.triggeredBy}</Badge> },
+        {
+          header: 'Status', wrap: true,
+          cell: (r) => {
+            const Icon = STATUS_ICON[r.status] || Clock
+            return (
+              <Badge variant={STATUS_BADGE[r.status] || 'default'} className="capitalize">
+                <Icon className="mr-1 inline h-3 w-3" />{r.status}
               </Badge>
-            )}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : runs.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-12">No job runs yet.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Started</TableHead>
-                  <TableHead>Job</TableHead>
-                  <TableHead>Trigger</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Duration</TableHead>
-                  <TableHead>Summary</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {runs.map((r) => {
-                  const Icon = STATUS_ICON[r.status] || Clock
-                  return (
-                    <TableRow
-                      key={r.id}
-                      className="cursor-pointer hover:bg-muted/50"
-                      onClick={() => setDetailId(r.id)}
-                    >
-                      <TableCell className="font-mono text-xs whitespace-nowrap">
-                        {formatDateTime(r.startedAt)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="font-medium">{r.jobName}</div>
-                        {r.jobKey && <div className="text-xs text-muted-foreground font-mono">{r.jobKey}</div>}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="capitalize">{r.triggeredBy}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={STATUS_BADGE[r.status] || 'default'} className="capitalize">
-                          <Icon className="h-3 w-3 mr-1 inline" />
-                          {r.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap">{formatDuration(r.durationMs)}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground max-w-md truncate">
-                        {r.status === 'failed' ? (
-                          <span className="text-destructive">{r.errorMessage || 'failed'}</span>
-                        ) : (
-                          summaryPreview(r.summary)
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
-          )}
-
-          {pagination && pagination.total_pages > 1 && (
-            <div className="flex items-center justify-between mt-4">
-              <p className="text-sm text-muted-foreground">
-                Page {pagination.page} of {pagination.total_pages} · {pagination.total} total
-              </p>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page >= pagination.total_pages}
-                  onClick={() => setPage(page + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
+            )
+          },
+        },
+        { header: 'Duration', className: 'whitespace-nowrap', cell: (r) => formatDuration(r.durationMs) },
+        {
+          header: 'Summary', className: 'max-w-md text-xs text-muted-foreground',
+          cell: (r) => (r.status === 'failed' ? <span className="text-destructive">{r.errorMessage || 'failed'}</span> : summaryPreview(r.summary)),
+        },
+      ]}
+      rows={runs}
+      rowKey={(r) => r.id}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      errorText="Could not load job runs. Try again."
+      emptyTitle="No job runs yet."
+      filtered={statusTab !== 'all' || jobName !== 'all'}
+      onClearFilters={() => { setStatusTab('all'); setJobName('all'); setPage(1) }}
+      paging={{ page, totalPages: pagination?.total_pages || 1, total: pagination?.total, setPage }}
+      onOpen={(r) => setDetailId(r.id)}
+      global={{ r: { run: refresh, label: 'refresh' } }}
+      noun="runs"
+    >
       {/* Detail dialog */}
       <Dialog open={!!detailId} onOpenChange={(open) => !open && setDetailId(null)}>
         <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
@@ -304,6 +241,6 @@ export default function JobsPage() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </DataList>
   )
 }
