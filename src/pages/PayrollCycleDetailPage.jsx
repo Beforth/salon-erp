@@ -182,7 +182,12 @@ export default function PayrollCycleDetailPage() {
               </TableHeader>
               <TableBody>
                 {paged.pageItems.map((e) => (
-                  <TableRow key={e.employee_id}>
+                  <TableRow
+                    key={e.employee_id}
+                    className="cursor-pointer hover:bg-muted/40"
+                    title={`Open ${e.name}'s payroll`}
+                    onClick={() => navigate(`/payroll/cycle/${id}/employee/${e.employee_id}`)}
+                  >
                     <TableCell className="whitespace-nowrap">
                       <p className="text-xs font-semibold">{e.name}{e.edited && <span className="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700" title={e.note || 'Edited for this cycle'}>Edited</span>}</p>
                       <p className="text-[11px] capitalize text-muted-foreground">{e.employee_code ? `${e.employee_code} · ` : ''}{e.role}</p>
@@ -205,7 +210,7 @@ export default function PayrollCycleDetailPage() {
                     <TableCell className="text-right tabular-nums text-red-600">{e.late_amount ? formatCurrency(e.late_amount) : '-'}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">
                       {e.advance_outstanding || e.advance_deduction ? (
-                        <button type="button" className="text-right hover:underline" onClick={() => navigate(`/payroll/cycle/${id}/employee/${e.employee_id}`)} title="Choose what to deduct">
+                        <button type="button" className="text-right hover:underline" onClick={(ev) => { ev.stopPropagation(); navigate(`/payroll/cycle/${id}/employee/${e.employee_id}`) }} title="Choose what to deduct">
                           <span className="block">{formatCurrency(e.advance_outstanding)}</span>
                           {e.advance_deduction > 0 && <span className="block text-[11px] text-red-600">- {formatCurrency(e.advance_deduction)} now</span>}
                         </button>
@@ -213,7 +218,7 @@ export default function PayrollCycleDetailPage() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums" title={`Salary ${formatCurrency(e.salary_payable)} + extras ${formatCurrency(e.additions)} - deductions ${formatCurrency(e.deductions)}`}>{formatCurrency(e.net_pay)}</TableCell>
                     </>}
-                    <TableCell className="whitespace-nowrap text-right">
+                    <TableCell className="whitespace-nowrap text-right" onClick={(ev) => ev.stopPropagation()}>
                       <Button variant="ghost" size="icon" aria-label={`View ${e.name}`} onClick={() => navigate(`/payroll/cycle/${id}/employee/${e.employee_id}`)}><Eye className="h-4 w-4" /></Button>
                       <Button variant="ghost" size="icon" aria-label={`Edit ${e.name}`} onClick={() => setEditing(e)}><Pencil className="h-4 w-4" /></Button>
                     </TableCell>

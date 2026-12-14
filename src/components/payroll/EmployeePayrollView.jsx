@@ -122,7 +122,7 @@ function PaySummary({ row }) {
         <Step label="Base salary" how="From the staff record" value={formatCurrency(base)} />
         <Step label="Per day charge" how={`Base salary ÷ ${days} salary days`} value={dash(perDay, formatCurrency)} />
         <Step label="Per hour charge" how={`Per day ÷ ${row.default_working_hours ?? '—'} hours a day`} value={hourly ? formatCurrency(row.hourly_rate) : '—'} />
-        <Step label="Worked hours" how={hourly ? `${clockHours(row.actual_hours)} actual − ${clockHours(row.fine_hours)} late and short hours` : 'Actual hours − late and short hours'} value={hourly ? clockHours(row.worked_hours) : '—'} />
+        <Step label="Worked hours" how={hourly ? `${clockHours(row.actual_hours)} actual − ${clockHours(row.fine_hours)} late and short hours${row.blocked_overtime_hours > 0 ? ` (${clockHours(row.blocked_overtime_hours)} h past shifts with no overtime allowed not counted)` : ''}` : 'Actual hours − late and short hours'} value={hourly ? clockHours(row.worked_hours) : '—'} />
         <Step label="Normal hours" how={hourly
           ? `${clockHours(row.worked_hours)} worked − ${clockHours(row.grid_overtime_hours)} OT${row.moved_hours > 0 ? ` + ${clockHours(row.moved_hours)} from OT to meet the required ${clockHours(row.expected_hours)}` : ''}`
           : 'Worked − OT (topped up from OT to the required hours when worked is above them)'} value={hourly ? clockHours(row.pay_hours) : '—'} />
@@ -173,7 +173,15 @@ const worked = (r) => r.kind === 'present' || r.kind === 'half_day'
 // Hours worked between check-in and check-out, less the break. A day with no check-out has only the counted hours.
 const netMin = (r) => (spanMin(r) == null ? (countedMin(r) || null) : Math.max(0, spanMin(r) - (r.break_minutes || 0)))
 const shortMin = (r) => (worked(r) && r.check_in && shiftMin(r) != null && netMin(r) != null ? Math.max(0, shiftMin(r) - netMin(r)) : 0)
-const overMin = (r) => (worked(r) && shiftMin(r) != null ? Math.max(0, countedMin(r) - shiftMin(r)) : 0)
+// Time past the end of the shift on a day worked.
+const extraMin = (r) => (worked(r) && shiftMin(r) != null ? Math.max(0, countedMin(r) - shiftMin(r)) : 0)
+// A shift can have "overtime allowed" unchecked: time past its end is then shown in red and not counted at all.
+const otAllowed = (r) => (r.shift || r.planned_shift)?.overtime_allowed !== false
+const overMin = (r) => (otAllowed(r) ? extraMin(r) : 0)
+const blockedMin = (r) => (otAllowed(r) ? 0 : extraMin(r))
+// The hours that count toward pay: the counted hours less any time past a shift with no overtime allowed.
+const paidMin = (r) => countedMin(r) - blockedMin(r)
+const NO_OT_TITLE = 'Overtime is not allowed on this shift, so this time is not counted in hours or overtime'
 const minCell = (m, tone = '') => (m ? <span className={tone}>{clockHours(m / 60)}</span> : '')
 
 const DAY_ROWS = [
@@ -184,7 +192,12 @@ const DAY_ROWS = [
     </span>)],
   ['Shift', (r) => {
     const sh = r.shift || r.planned_shift
-    return sh && <span title={shiftLabel(sh)} className="block text-[10px] leading-tight text-muted-foreground">{sh.start}<br />{sh.end}</span>
+    return sh && (
+      <span title={shiftLabel(sh)} className="block text-[10px] leading-tight text-muted-foreground">
+        {sh.start}<br />{sh.end}
+        {sh.overtime_allowed === false && <span title="Overtime not allowed on this shift" className="block font-semibold text-red-600">No OT</span>}
+      </span>
+    )
   }],
   ['Check in', (r) => hhmm(r.check_in)],
   ['Check out', (r) => (r.missed_punch_out
@@ -197,7 +210,9 @@ const DAY_ROWS = [
   ['Last bill'],
   ['System check out', (r) => r.system_check_out && <span title={r.missed_punch_out ? 'Missed punch-out: the last bill' : 'Left early: the check-out. Otherwise the later of the time the shift hours are complete and the last bill'}>{hhmm(r.system_check_out)}</span>],
   ['Hours', (r) => minCell(countedMin(r))],
-  ['Overtime', (r) => minCell(overMin(r), 'text-emerald-700')],
+  ['Overtime', (r) => (blockedMin(r)
+    ? <span title={NO_OT_TITLE} className="font-semibold text-red-600">{clockHours(blockedMin(r) / 60)}</span>
+    : minCell(overMin(r), 'text-emerald-700'))],
   ['Early / Late', (r) => {
     const a = arrivalOf(r)
     if (!a) return ''
@@ -209,6 +224,9 @@ const DAY_ROWS = [
       </span>
     )
   }],
+  ['Punctuality reward', (r) => (r.punctuality
+    ? <span title={r.punctuality.rules.join(', ')} className="text-emerald-700">{formatCurrency(r.punctuality.amount)}</span>
+    : '')],
   ['Late cut hrs', (r) => hoursCell(r.late_hours)],
   ['Penalty hrs', (r) => hoursCell(r.penalty_hours)],
   ['Late fine', (r) => r.late_amount ? <span className="text-red-600">{formatCurrency(r.late_amount)}</span> : ''],
@@ -216,7 +234,7 @@ const DAY_ROWS = [
 ]
 
 // Rows that are money, shown to the owner and developer only.
-const MONEY_ROWS = new Set(['Late fine'])
+const MONEY_ROWS = new Set(['Late fine', 'Punctuality reward'])
 
 // What the sticky "Total" column shows for a row; rows not listed stay empty.
 const HOUR_TOTALS = { 'Late cut hrs': 'late_hours', 'Penalty hrs': 'penalty_hours', Hours: 'hours' }
@@ -227,10 +245,24 @@ function rowTotal(label, rows, shortHours) {
     return days || shortHours > 0
       ? <span className="block leading-tight text-red-600"><span className="block">{clockHours(shortHours || 0)}</span><span className="block text-[10px] font-medium">{days} {days === 1 ? 'day' : 'days'}</span></span> : ''
   }
-  if (label === 'Overtime') return minCell(rows.reduce((n, r) => n + overMin(r), 0), 'text-emerald-700')
+  if (label === 'Overtime') {
+    const paid = rows.reduce((n, r) => n + overMin(r), 0)
+    const blocked = rows.reduce((n, r) => n + blockedMin(r), 0)
+    if (!blocked) return minCell(paid, 'text-emerald-700')
+    return (
+      <span className="block leading-tight">
+        {paid > 0 && <span className="block text-emerald-700">{clockHours(paid / 60)}</span>}
+        <span title="Past shifts with no overtime allowed: not counted" className="block text-[10px] font-medium text-red-600">{clockHours(blocked / 60)} not counted</span>
+      </span>
+    )
+  }
+  if (label === 'Punctuality reward') {
+    const sum = rows.reduce((n, r) => n + (r.punctuality?.amount || 0), 0)
+    return sum ? <span className="text-emerald-700">{formatCurrency(sum)}</span> : ''
+  }
   if (label === 'Working hours') return minCell(rows.reduce((n, r) => n + (spanMin(r) || 0), 0))
   if (label === 'Hours − break') return minCell(rows.reduce((n, r) => n + (spanMin(r) == null ? 0 : Math.max(0, spanMin(r) - (r.break_minutes || 0))), 0))
-  if (label === 'Hours') return minCell(rows.reduce((n, r) => n + countedMin(r), 0))
+  if (label === 'Hours') return <span title="Time past shifts with no overtime allowed is not counted">{minCell(rows.reduce((n, r) => n + paidMin(r), 0))}</span>
   if (HOUR_TOTALS[label]) return hoursCell(total(rows, HOUR_TOTALS[label]))
   if (label === 'Break') {
     const mins = total(rows, 'break_minutes')
@@ -297,8 +329,9 @@ function WorkingHours({ row, employeeId, data, rows, onSaved }) {
   const days = data.counted_days
   const required = h != null ? Math.round(h * days * 100) / 100 : null
   // The totals of the "Hours" and "Overtime" rows of the day grid below.
-  const workedMin = rows.reduce((n, r) => n + countedMin(r), 0)
+  const workedMin = rows.reduce((n, r) => n + paidMin(r), 0)
   const overtimeMin = rows.reduce((n, r) => n + overMin(r), 0)
+  const notCountedMin = rows.reduce((n, r) => n + blockedMin(r), 0)
   return (
     <Section title="Working hours to complete" hint={`Hours a day is kept on the staff record. Days are the days counted for this cycle (${days}), the pay day set when the cycle was created. Required hours = hours a day x days. Actual hours and Overtime are the totals of the Hours and Overtime rows below; Worked is the actual hours less late and short hours.`}>
       <div className="flex flex-wrap items-end gap-3 rounded-lg border px-4 py-3">
@@ -323,6 +356,7 @@ function WorkingHours({ row, employeeId, data, rows, onSaved }) {
           <Mini label={`Required (${days} days)`} value={required == null ? '—' : clockHours(required)} />
           <Mini label="Hours to system check-out" value={clockHours(workedMin / 60)} />
           <Mini label="Overtime" value={clockHours(overtimeMin / 60)} tone="text-emerald-700" />
+          {notCountedMin > 0 && <Mini label="OT not allowed (not counted)" value={clockHours(notCountedMin / 60)} tone="text-red-600" />}
           <Mini label="Actual hours − OT" value={clockHours(Math.max(0, workedMin - overtimeMin) / 60)} />
           {row?.worked_hours != null && (
             <>
@@ -447,7 +481,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, onWork, shortHours, s
   return (
     <div className="space-y-2">
       <p className="text-right text-xs text-muted-foreground">
-        {clockHours(rows.reduce((n, r) => n + countedMin(r), 0) / 60)} h · Overtime {clockHours(rows.reduce((n, r) => n + overMin(r), 0) / 60)} h · Penalty {clockHours(total(rows, 'penalty_hours'))} h{showMoney && ` · Short fine ${formatCurrency(total(rows, 'short_deduct_amount'))}`} · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days{showMoney && ` · Late fine ${formatCurrency(total(rows, 'late_amount'))}`} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
+        {clockHours(rows.reduce((n, r) => n + paidMin(r), 0) / 60)} h · Overtime {clockHours(rows.reduce((n, r) => n + overMin(r), 0) / 60)} h{rows.some((r) => blockedMin(r)) && <span className="text-red-600"> · OT not allowed {clockHours(rows.reduce((n, r) => n + blockedMin(r), 0) / 60)} h (not counted)</span>} · Penalty {clockHours(total(rows, 'penalty_hours'))} h{showMoney && ` · Short fine ${formatCurrency(total(rows, 'short_deduct_amount'))}`} · Late {rows.filter((r) => arrivalOf(r)?.kind === 'late').length} days{showMoney && ` · Late fine ${formatCurrency(total(rows, 'late_amount'))}`} · Missed punch-out {rows.filter((r) => r.missed_punch_out).length} · Present {count('present')} · Half {count('half_day')} · Absent {count('absent')} · Leave {count('leave')}
       </p>
       <div className="overflow-x-auto rounded-lg border">
         <table className="w-full table-fixed border-collapse text-center text-[11px]" style={{ minWidth: 112 + 80 + columns.length * 52 }}>
@@ -484,6 +518,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, onWork, shortHours, s
         <li><span className="font-semibold text-emerald-700">+15m</span> early by</li>
         <li><span className="font-semibold text-red-600">-1h 20m</span> late by</li>
         <li><span className={`rounded px-1 font-semibold ${MISSED_TONE}`}>Missed</span> no punch-out</li>
+        <li><span className="font-semibold text-red-600">1:00</span> overtime on a shift with no overtime allowed, not counted</li>
         <li><span className="font-bold text-red-600">A</span> absent</li>
         <li><span className={`rounded px-1 ${DAY_TONE.leave}`}>L</span> on leave</li>
         <li><span className={`rounded px-1 ${KIND_TONE.unmarked}`}>NR</span> no record</li>
@@ -506,7 +541,16 @@ export default function EmployeePayrollView() {
   const inc = data?.incentive
   // The person's own pay line comes with their view, so the whole cycle is not loaded to show one row.
   const row = data?.pay_row
-  const rows = useMemo(() => data?.days || [], [data])
+  // Each day's punctuality reward, shown in the day grid under the first record of its date.
+  const rows = useMemo(() => {
+    const reward = new Map((data?.incentive?.punctuality_daily || []).map((p) => [p.date, p]))
+    const seen = new Set()
+    return (data?.days || []).map((r) => {
+      if (seen.has(r.date)) return r
+      seen.add(r.date)
+      return reward.has(r.date) ? { ...r, punctuality: reward.get(r.date) } : r
+    })
+  }, [data])
   const [edit, setEdit] = useState(null)
   const [work, setWork] = useState(null)
   const showMoney = useCanSeePayrollMoney()
