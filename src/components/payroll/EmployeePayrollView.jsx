@@ -541,7 +541,7 @@ export default function EmployeePayrollView() {
             </Section>
 
             {showMoney && <>
-            <Section title="Incentives and punctuality reward" hint={inc ? `Worked out for ${MONTHS[inc.month - 1]} ${inc.year}, the month this cycle ends in.` : undefined}>
+            <Section title="Incentives and punctuality reward" hint={inc ? (inc.whole_month === false ? `Worked out only for the days of this cycle (${day(inc.from)} to ${day(inc.to)}): the services done and what they earned on those days. Target and monthly star bonuses belong to a whole month, so they are not included.` : `Worked out for ${MONTHS[inc.month - 1]} ${inc.year}, the month this cycle covers.`) : undefined}>
               {!inc ? <p className="text-sm text-muted-foreground">No incentive applies to this person.</p> : (
                 <div className="space-y-3">
                   {inc.paid_out && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">This month's incentive was already paid out from the incentives screen, so it is not added again here.</p>}
@@ -564,18 +564,26 @@ export default function EmployeePayrollView() {
                       </Table>
                     </div>
                   )}
-                  {inc.daily_breakdown.length > 0 && (
-                    <div className="max-h-48 overflow-auto rounded-lg border">
+                  {inc.daily_breakdown.length > 0 && (() => { const paidDays = inc.daily_breakdown.filter((d) => d.daily_incentive || d.daily_star_incentive); return (
+                    <div className="overflow-x-auto rounded-lg border">
                       <Table>
-                        <TableHeader className="sticky top-0 bg-card"><TableRow>{['Day', 'Earned', 'Stars', 'Daily incentive', 'Star incentive'].map((h, i) => <TableHead key={h} className={`whitespace-nowrap text-xs uppercase ${i ? 'text-right' : ''}`}>{h}</TableHead>)}</TableRow></TableHeader>
+                        <TableHeader className="sticky top-0 bg-card"><TableRow>{['Day', 'Earned', 'Stars', 'Daily incentive', 'Star incentive', 'Total'].map((h, i) => <TableHead key={h} className={`whitespace-nowrap text-xs uppercase ${i ? 'text-right' : ''}`}>{h}</TableHead>)}</TableRow></TableHeader>
                         <TableBody>
-                          {inc.daily_breakdown.filter((d) => d.daily_incentive || d.daily_star_incentive).map((d) => (
-                            <TableRow key={d.date}><TableCell className="whitespace-nowrap">{day(d.date)}</TableCell><TableCell className="text-right tabular-nums">{formatCurrency(d.earnings)}</TableCell><TableCell className="text-right tabular-nums">{d.stars}</TableCell><TableCell className="text-right tabular-nums">{d.daily_incentive ? formatCurrency(d.daily_incentive) : '-'}</TableCell><TableCell className="text-right tabular-nums">{d.daily_star_incentive ? formatCurrency(d.daily_star_incentive) : '-'}</TableCell></TableRow>
+                          {paidDays.map((d) => (
+                            <TableRow key={d.date}><TableCell className="whitespace-nowrap">{day(d.date)}</TableCell><TableCell className="text-right tabular-nums">{formatCurrency(d.earnings)}</TableCell><TableCell className="text-right tabular-nums">{d.stars}</TableCell><TableCell className="text-right tabular-nums">{d.daily_incentive ? formatCurrency(d.daily_incentive) : '-'}</TableCell><TableCell className="text-right tabular-nums">{d.daily_star_incentive ? formatCurrency(d.daily_star_incentive) : '-'}</TableCell><TableCell className="text-right font-medium tabular-nums">{formatCurrency((d.daily_incentive || 0) + (d.daily_star_incentive || 0))}</TableCell></TableRow>
                           ))}
+                          <TableRow className="border-t-2 bg-muted/40 font-semibold">
+                            <TableCell>Total</TableCell>
+                            <TableCell className="text-right tabular-nums">{formatCurrency(paidDays.reduce((n, d) => n + d.earnings, 0))}</TableCell>
+                            <TableCell className="text-right tabular-nums">{Math.round(paidDays.reduce((n, d) => n + d.stars, 0) * 100) / 100}</TableCell>
+                            <TableCell className="text-right tabular-nums">{formatCurrency(paidDays.reduce((n, d) => n + (d.daily_incentive || 0), 0))}</TableCell>
+                            <TableCell className="text-right tabular-nums">{formatCurrency(paidDays.reduce((n, d) => n + (d.daily_star_incentive || 0), 0))}</TableCell>
+                            <TableCell className="text-right tabular-nums">{formatCurrency(paidDays.reduce((n, d) => n + (d.daily_incentive || 0) + (d.daily_star_incentive || 0), 0))}</TableCell>
+                          </TableRow>
                         </TableBody>
                       </Table>
                     </div>
-                  )}
+                  ) })()}
                 </div>
               )}
             </Section>
