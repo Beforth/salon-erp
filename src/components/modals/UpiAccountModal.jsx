@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { upiAccountService } from '@/services/upiAccount.service'
 import { branchService } from '@/services/branch.service'
+import { upsertInLists, removeFromLists } from '@/lib/cacheSync'
 
 export default function UpiAccountModal({ open, onOpenChange, editAccount }) {
   const queryClient = useQueryClient()
@@ -31,9 +32,10 @@ export default function UpiAccountModal({ open, onOpenChange, editAccount }) {
   const mutation = useMutation({
     mutationFn: (data) =>
       editAccount ? upiAccountService.updateAccount(editAccount.account_id, data) : upiAccountService.createAccount(data),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success(editAccount ? 'Account updated' : 'Account created')
-      queryClient.invalidateQueries({ queryKey: ['upi-accounts'] })
+      // The list is per branch (['upi-accounts', branchId]); a new account goes on the list it belongs to.
+      upsertInLists(queryClient, ['upi-accounts'], res.data, { idField: 'account_id', addWhen: (k) => !k[1] || k[1] === res.data?.branch_id })
       onOpenChange(false)
     },
     onError: (err) => toast.error(err.response?.data?.error?.message || 'Failed'),

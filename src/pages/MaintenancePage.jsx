@@ -1,14 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { toast } from 'sonner'
-import { Plus, Pencil, Trash2, Loader2, Wrench } from 'lucide-react'
+import { Plus, Pencil, Trash2, Filter } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { useFitRows } from '@/hooks/useFitRows'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { maintenanceService } from '@/services/maintenance.service'
@@ -64,7 +65,10 @@ export default function MaintenancePage() {
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [page, setPage] = useState(1)
-  const pageSize = 20
+  const [showFilters, setShowFilters] = useState(false)
+  const fit = useFitRows()
+  const { pageSize } = fit
+  useEffect(() => { setPage(1) }, [pageSize])
 
   const { data: branchesData } = useQuery({
     queryKey: ['branches'],
@@ -81,12 +85,16 @@ export default function MaintenancePage() {
     ...(endDate ? { end_date: endDate } : {}),
   }
 
-  const { data: recordsData, isLoading } = useQuery({
+  const { data: recordsData, isLoading, isFetching, error } = useQuery({
     queryKey: ['maintenance-records', queryParams],
     queryFn: () => maintenanceService.getRecords(queryParams),
+    enabled: pageSize != null,
+    placeholderData: (prev) => prev,
   })
   const records = recordsData?.data || []
-  const totalPages = recordsData?.pagination?.total_pages || 1
+  const pagination = recordsData?.pagination || {}
+  const hasActiveFilters = !!(filterBranch || filterStatus || startDate || endDate)
+  const clearFilters = () => { setFilterBranch(''); setFilterStatus(''); setStartDate(''); setEndDate(''); setPage(1) }
 
   const deleteMutation = useMutation({
     mutationFn: (id) => maintenanceService.deleteRecord(id),
@@ -103,188 +111,110 @@ export default function MaintenancePage() {
     }
   }
 
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Maintenance Tracker</h1>
-          <p className="text-gray-500">
-            Track salon equipment, chairs, and machines sent for servicing or repair
-          </p>
-        </div>
-        {canManage && (
-          <Button onClick={() => { setEditRecord(null); setModalOpen(true) }}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Record
-          </Button>
-        )}
-      </div>
+  const openAdd = () => { setEditRecord(null); setModalOpen(true) }
+  const openEdit = (r) => { setEditRecord(r); setModalOpen(true) }
+  const showActions = canManage || canDelete
 
-      {/* Filters Card */}
-      <div className="glass-card rounded-3xl p-4 sm:p-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+  const filterControls = (
+    <>
+      <Button size="sm" variant={showFilters ? 'default' : 'outline'} onClick={() => setShowFilters(!showFilters)}>
+        <Filter className="mr-1.5 h-4 w-4" />Filters
+        {hasActiveFilters && <span className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-400" />}
+      </Button>
+      {showFilters && (
+        <div className="flex w-full flex-wrap items-end gap-3 border-t pt-2">
           {isOwner && (
             <div>
-              <Label className="text-xs font-semibold text-slate-600 mb-1.5 block">Branch</Label>
+              <Label className="mb-1 block text-xs text-gray-500">Branch</Label>
               <SearchableSelect
                 options={[{ value: 'all', label: 'All Branches' }, ...branches.map(b => ({ value: b.branch_id, label: b.name }))]}
                 value={filterBranch}
                 onChange={(val) => { setFilterBranch(val === 'all' ? '' : val); setPage(1) }}
                 placeholder="All branches"
-                triggerClassName="w-full"
               />
             </div>
           )}
           <div>
-            <Label className="text-xs font-semibold text-slate-600 mb-1.5 block">Status</Label>
+            <Label className="mb-1 block text-xs text-gray-500">Status</Label>
             <SearchableSelect
               options={[{ value: 'all', label: 'All Statuses' }, ...STATUS_OPTIONS]}
               value={filterStatus}
               onChange={(val) => { setFilterStatus(val === 'all' ? '' : val); setPage(1) }}
               placeholder="All statuses"
-              triggerClassName="w-full"
             />
           </div>
           <div>
-            <Label className="text-xs font-semibold text-slate-600 mb-1.5 block">Start Date</Label>
-            <Input
-              type="date"
-              value={startDate}
-              onChange={(e) => { setStartDate(e.target.value); setPage(1) }}
-              className="w-full bg-white/80"
-            />
+            <Label className="mb-1 block text-xs text-gray-500">Start date</Label>
+            <Input type="date" value={startDate} onChange={(e) => { setStartDate(e.target.value); setPage(1) }} className="h-9 w-[150px]" />
           </div>
           <div>
-            <Label className="text-xs font-semibold text-slate-600 mb-1.5 block">End Date</Label>
-            <Input
-              type="date"
-              value={endDate}
-              onChange={(e) => { setEndDate(e.target.value); setPage(1) }}
-              className="w-full bg-white/80"
-            />
+            <Label className="mb-1 block text-xs text-gray-500">End date</Label>
+            <Input type="date" value={endDate} onChange={(e) => { setEndDate(e.target.value); setPage(1) }} className="h-9 w-[150px]" />
           </div>
-        </div>
-      </div>
-
-      {/* Records Table Card */}
-      <div className="glass-card rounded-3xl p-4 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-white/80">
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-slate-800">Maintenance Records</h2>
-            <Badge variant="secondary" className="font-bold text-xs bg-blue-50 text-blue-700 border border-blue-100">
-              {records.length} items
-            </Badge>
-          </div>
-        </div>
-
-        {isLoading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
-          </div>
-        ) : records.length === 0 ? (
-          <div className="text-center py-12">
-            <div className="h-12 w-12 rounded-2xl bg-slate-50 flex items-center justify-center mx-auto mb-3">
-              <Wrench className="h-6 w-6 text-slate-400" />
-            </div>
-            <p className="text-base font-bold text-slate-700">No maintenance records found</p>
-            <p className="text-xs text-slate-400 mt-1">Add a record to start tracking items sent for repair</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
-            <Table className="min-w-[720px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="font-bold text-xs uppercase tracking-wider text-slate-500">Item Name</TableHead>
-                  <TableHead className="font-bold text-xs uppercase tracking-wider text-slate-500">Item Type</TableHead>
-                  <TableHead className="font-bold text-xs uppercase tracking-wider text-slate-500">Vendor</TableHead>
-                  <TableHead className="font-bold text-xs uppercase tracking-wider text-slate-500">Phone</TableHead>
-                  <TableHead className="font-bold text-xs uppercase tracking-wider text-slate-500">Sent Date</TableHead>
-                  <TableHead className="font-bold text-xs uppercase tracking-wider text-slate-500">Expected Return</TableHead>
-                  <TableHead className="font-bold text-xs uppercase tracking-wider text-slate-500">Status</TableHead>
-                  <TableHead className="text-right font-bold text-xs uppercase tracking-wider text-slate-500">Est. Cost</TableHead>
-                  {(canManage || canDelete) && <TableHead className="text-right font-bold text-xs uppercase tracking-wider text-slate-500">Actions</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {records.map((record) => (
-                  <TableRow key={record.id} className="hover:bg-white/60">
-                    <TableCell className="font-bold text-slate-800">{record.item_name}</TableCell>
-                    <TableCell className="text-slate-600 text-xs font-medium">{ITEM_TYPE_LABEL[record.item_type] || record.item_type}</TableCell>
-                    <TableCell className="text-slate-700 font-medium">{record.vendor_name}</TableCell>
-                    <TableCell className="text-slate-500 text-xs">{record.vendor_phone || '—'}</TableCell>
-                    <TableCell className="text-slate-600 text-xs">{formatDate(record.sent_date)}</TableCell>
-                    <TableCell className="text-slate-600 text-xs">{formatDate(record.expected_return_date)}</TableCell>
-                    <TableCell>
-                      <Badge variant={STATUS_BADGE[record.status] || 'secondary'} className="capitalize font-semibold text-xs">
-                        {STATUS_LABEL[record.status] || record.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right font-bold text-slate-800 tabular-nums">
-                      {record.estimated_cost != null ? formatCurrency(record.estimated_cost) : '—'}
-                    </TableCell>
-                    {(canManage || canDelete) && (
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-8 w-8 p-0 rounded-xl hover:bg-blue-50 hover:text-blue-600"
-                            onClick={() => { setEditRecord(record); setModalOpen(true) }}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </Button>
-                          {canDelete && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-8 w-8 p-0 rounded-xl hover:bg-rose-50 text-rose-600 hover:text-rose-700"
-                              onClick={() => handleDelete(record)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
-      </div>
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            Previous
-          </Button>
-          <span className="text-sm text-gray-600">
-            Page {page} of {totalPages}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </Button>
+          {hasActiveFilters && <Button variant="ghost" size="sm" onClick={clearFilters}>Clear</Button>}
         </div>
       )}
+    </>
+  )
 
+  return (
+    <DataList
+      fit={fit}
+      title="Maintenance Tracker"
+      subtitle="Track salon equipment, chairs, and machines sent for servicing or repair."
+      headerActions={canManage ? (
+        <Button size="sm" onClick={openAdd}>
+          <Plus className="mr-1.5 h-4 w-4" />Add record<Kbd className="ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">a</Kbd>
+        </Button>
+      ) : null}
+      filters={filterControls}
+      columns={[
+        { header: 'Item', className: 'font-bold', cell: (r) => r.item_name },
+        { header: 'Type', className: 'text-xs text-slate-600', cell: (r) => ITEM_TYPE_LABEL[r.item_type] || r.item_type },
+        { header: 'Vendor', cell: (r) => (<>{r.vendor_name}{r.vendor_phone && <span className="ml-2 text-xs text-slate-500">{r.vendor_phone}</span>}</>) },
+        { header: 'Sent', className: 'whitespace-nowrap text-xs text-slate-600', cell: (r) => formatDate(r.sent_date) },
+        { header: 'Expected return', className: 'whitespace-nowrap text-xs text-slate-600', cell: (r) => formatDate(r.expected_return_date) },
+        {
+          header: 'Status', wrap: true,
+          cell: (r) => (<Badge variant={STATUS_BADGE[r.status] || 'secondary'} className="capitalize text-xs font-semibold">{STATUS_LABEL[r.status] || r.status}</Badge>),
+        },
+        { header: 'Est. cost', className: 'text-right font-bold tabular-nums', cell: (r) => (r.estimated_cost != null ? formatCurrency(r.estimated_cost) : '—') },
+        ...(showActions ? [{
+          header: '', className: 'w-[90px]', actions: true, wrap: true,
+          cell: (r) => (
+            <div className="flex items-center justify-end gap-1">
+              <Button size="sm" variant="ghost" aria-label={`Edit ${r.item_name}`} className="h-8 w-8 p-0" onClick={() => openEdit(r)}><Pencil className="h-3.5 w-3.5" /></Button>
+              {canDelete && (
+                <Button size="sm" variant="ghost" aria-label={`Delete ${r.item_name}`} className="h-8 w-8 p-0 text-rose-600 hover:text-rose-700" onClick={() => handleDelete(r)}><Trash2 className="h-3.5 w-3.5" /></Button>
+              )}
+            </div>
+          ),
+        }] : []),
+      ]}
+      rows={records}
+      rowKey={(r) => r.id}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      errorText="Could not load maintenance records. Try again."
+      emptyTitle="No maintenance records found"
+      emptyHint="Add a record to start tracking items sent for repair"
+      filtered={hasActiveFilters}
+      onClearFilters={clearFilters}
+      paging={{ page, totalPages: pagination.total_pages || 1, total: pagination.total, setPage }}
+      onOpen={showActions ? openEdit : undefined}
+      actions={{
+        ...(showActions ? { e: { run: openEdit, label: 'edit' } } : {}),
+        ...(canDelete ? { x: { run: handleDelete, label: 'delete' } } : {}),
+      }}
+      global={canManage ? { a: { run: openAdd, label: 'add record' } } : {}}
+      noun="records"
+    >
       <MaintenanceModal
         open={modalOpen}
         onOpenChange={(open) => { setModalOpen(open); if (!open) setEditRecord(null) }}
         editRecord={editRecord}
       />
-    </div>
+    </DataList>
   )
 }

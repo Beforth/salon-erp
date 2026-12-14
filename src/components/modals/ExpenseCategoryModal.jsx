@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { upsertInLists, removeFromLists } from '@/lib/cacheSync'
 
 const initialFormData = {
   name: '',
@@ -40,9 +41,9 @@ function ExpenseCategoryModal({ open, onOpenChange, category = null }) {
 
   const createMutation = useMutation({
     mutationFn: expenseService.createCategory,
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Category created successfully')
-      queryClient.invalidateQueries({ queryKey: ['expense-categories'] })
+      upsertInLists(queryClient, ['expense-categories'], res.data, { fallback: { expense_count: 0 } })
       onOpenChange(false)
     },
     onError: (error) => {
@@ -52,9 +53,9 @@ function ExpenseCategoryModal({ open, onOpenChange, category = null }) {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }) => expenseService.updateCategory(id, data),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Category updated successfully')
-      queryClient.invalidateQueries({ queryKey: ['expense-categories'] })
+      upsertInLists(queryClient, ['expense-categories'], res.data)
       onOpenChange(false)
     },
     onError: (error) => {

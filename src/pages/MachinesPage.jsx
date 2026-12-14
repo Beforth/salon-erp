@@ -2,13 +2,15 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { toast } from 'sonner'
-import { Plus, Pencil, Trash2, Loader2, Cpu } from 'lucide-react'
+import { Plus, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { usePaged } from '@/components/ui/pager'
+import { useFitRows } from '@/hooks/useFitRows'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import {
   Dialog,
@@ -21,6 +23,7 @@ import { machineService } from '@/services/machine.service'
 import { branchService } from '@/services/branch.service'
 import { confirmAction } from '@/lib/dialogs'
 import { useCan } from '@/lib/permissions'
+import { upsertInLists, removeFromLists } from '@/lib/cacheSync'
 
 export default function MachinesPage() {
   const { user } = useSelector((state) => state.auth)
@@ -39,17 +42,20 @@ export default function MachinesPage() {
   })
   const branches = branchesData?.data || []
 
-  const { data: machinesData, isLoading } = useQuery({
+  const fit = useFitRows()
+  const { data: machinesData, isLoading, isFetching } = useQuery({
     queryKey: ['machines', filterBranch],
     queryFn: () => machineService.list(filterBranch !== 'all' ? { branch_id: filterBranch } : {}),
+    placeholderData: (prev) => prev,
   })
   const machines = machinesData?.data || []
 
   const createMutation = useMutation({
     mutationFn: machineService.create,
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Machine registered')
-      queryClient.invalidateQueries({ queryKey: ['machines'] })
+      // One list per branch filter ('all' or a branch id): add the machine to the lists it belongs on.
+      upsertInLists(queryClient, ['machines'], res.data, { addWhen: (k) => k[1] === 'all' || k[1] === res.data?.branch_id })
       closeModal()
     },
     onError: (e) => toast.error(e.response?.data?.error?.message || 'Failed to register'),
@@ -57,9 +63,9 @@ export default function MachinesPage() {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }) => machineService.update(id, data),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Machine updated')
-      queryClient.invalidateQueries({ queryKey: ['machines'] })
+      upsertInLists(queryClient, ['machines'], res.data, { addWhen: (k) => k[1] === 'all' || k[1] === res.data?.branch_id, removeWhen: (k) => k[1] !== 'all' && k[1] !== res.data?.branch_id })
       closeModal()
     },
     onError: (e) => toast.error(e.response?.data?.error?.message || 'Failed to update'),
@@ -67,9 +73,9 @@ export default function MachinesPage() {
 
   const deleteMutation = useMutation({
     mutationFn: machineService.remove,
-    onSuccess: () => {
+    onSuccess: (_res, id) => {
       toast.success('Machine deleted')
-      queryClient.invalidateQueries({ queryKey: ['machines'] })
+      removeFromLists(queryClient, ['machines'], id)
     },
     onError: (e) => toast.error(e.response?.data?.error?.message || 'Failed to delete'),
   })
@@ -120,103 +126,62 @@ export default function MachinesPage() {
 
   const isBusy = createMutation.isPending || updateMutation.isPending
 
+  const paged = usePaged(machines, fit.pageSize ?? 20) // the API returns every machine; page them on screen
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Punch Machines</h1>
-          <p className="text-gray-500">
-            Register attendance machines. Each machine is tied to one branch; punches from it attribute to that branch.
-          </p>
+    <DataList
+      fit={fit}
+      title="Punch Machines"
+      subtitle="Register attendance machines. Each machine is tied to one branch; punches from it attribute to that branch."
+      headerActions={canManage ? (
+        <Button size="sm" onClick={openCreate}>
+          <Plus className="mr-1.5 h-4 w-4" />Register machine<Kbd className="ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">a</Kbd>
+        </Button>
+      ) : null}
+      filters={(
+        <div className="flex items-center gap-2">
+          <Label className="text-xs font-medium text-gray-700">Branch</Label>
+          <SearchableSelect
+            options={[{ value: 'all', label: 'All branches' }, ...branches.map(b => ({ value: b.branch_id, label: b.name }))]}
+            value={filterBranch}
+            onChange={setFilterBranch}
+          />
         </div>
-        {canManage && (
-          <Button onClick={openCreate}>
-            <Plus className="h-4 w-4 mr-2" />
-            Register Machine
-          </Button>
-        )}
-      </div>
-
-      {/* Filters */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex gap-4">
-            <div className="flex-1 max-w-sm">
-              <Label className="text-xs font-medium text-gray-700 mb-1.5 block">Branch</Label>
-              <SearchableSelect
-                options={[{ value: 'all', label: 'All branches' }, ...branches.map(b => ({ value: b.branch_id, label: b.name }))]}
-                value={filterBranch}
-                onChange={setFilterBranch}
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Machines Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            Machine List
-            <Badge variant="secondary" className="ml-2">
-              {machines.length} total
-            </Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-          ) : machines.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-12">No machines registered yet.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Machine No</TableHead>
-                  <TableHead>Branch</TableHead>
-                  <TableHead>Label</TableHead>
-                  <TableHead>Status</TableHead>
-                  {canManage && <TableHead className="text-right">Actions</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {machines.map((m) => (
-                  <TableRow key={m.id}>
-                    <TableCell className="font-mono">{m.machine_no}</TableCell>
-                    <TableCell>{m.branch?.name || '—'}</TableCell>
-                    <TableCell className="text-muted-foreground">{m.label || '—'}</TableCell>
-                    <TableCell>
-                      <Badge variant={m.is_active ? 'success' : 'secondary'}>
-                        {m.is_active ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    {canManage && (
-                      <TableCell className="text-right">
-                        <Button variant="ghost" size="sm" onClick={() => openEdit(m)}>
-                          Edit
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => handleDelete(m)}
-                          disabled={deleteMutation.isPending}
-                        >
-                          Delete
-                        </Button>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
+      )}
+      columns={[
+        { header: 'Machine No', className: 'font-mono', cell: (m) => m.machine_no },
+        { header: 'Branch', cell: (m) => m.branch?.name || '—' },
+        { header: 'Label', className: 'text-muted-foreground', cell: (m) => m.label || '—' },
+        {
+          header: 'Status', wrap: true,
+          cell: (m) => (<Badge variant={m.is_active ? 'success' : 'secondary'}>{m.is_active ? 'Active' : 'Inactive'}</Badge>),
+        },
+        ...(canManage ? [{
+          header: '', className: 'w-[130px] text-right', actions: true, wrap: true,
+          cell: (m) => (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => openEdit(m)}>Edit</Button>
+              <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => handleDelete(m)} disabled={deleteMutation.isPending}>Delete</Button>
+            </>
+          ),
+        }] : []),
+      ]}
+      rows={paged.pageItems}
+      rowKey={(m) => m.id}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      emptyTitle="No machines registered yet."
+      filtered={filterBranch !== 'all'}
+      onClearFilters={() => setFilterBranch('all')}
+      paging={{ page: paged.page, totalPages: paged.totalPages, total: paged.total, setPage: paged.setPage }}
+      onOpen={canManage ? openEdit : undefined}
+      actions={canManage ? {
+        e: { run: openEdit, label: 'edit' },
+        x: { run: handleDelete, label: 'delete' },
+      } : {}}
+      global={canManage ? { a: { run: openCreate, label: 'register machine' } } : {}}
+      noun="machines"
+    >
       <Dialog open={modalOpen} onOpenChange={(o) => !o && closeModal()}>
         <DialogContent className="sm:max-w-[480px]">
           <DialogHeader>
@@ -284,6 +249,6 @@ export default function MachinesPage() {
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </DataList>
   )
 }

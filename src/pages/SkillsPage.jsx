@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Plus, X, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { upsertInLists } from '@/lib/cacheSync'
 import { skillService } from '@/services/skill.service'
 import SkillModal from '@/components/modals/SkillModal'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
@@ -66,18 +67,18 @@ export default function SkillsPage() {
 
   const deactivateMutation = useMutation({
     mutationFn: (id) => skillService.deactivateSkill(id),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Skill deactivated')
-      queryClient.invalidateQueries({ queryKey: ['skills'] })
+      upsertInLists(queryClient, ['skills'], res.data)
     },
     onError: (err) => toast.error(err.response?.data?.error?.message || 'Failed to deactivate'),
   })
 
   const reactivateMutation = useMutation({
     mutationFn: (id) => skillService.updateSkill(id, { is_active: true }),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Skill reactivated')
-      queryClient.invalidateQueries({ queryKey: ['skills'] })
+      upsertInLists(queryClient, ['skills'], res.data)
     },
     onError: (err) => toast.error(err.response?.data?.error?.message || 'Failed'),
   })

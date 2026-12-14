@@ -3,7 +3,7 @@ import { useDispatch } from 'react-redux'
 import { authService } from '@/services/auth.service'
 import { setUser } from '@/store/slices/authSlice'
 
-const REFRESH_MS = 60 * 1000
+const REFRESH_MS = 5 * 60 * 1000
 
 /** Picks up permission changes made by the owner without signing in again. */
 export function usePermissionSync() {

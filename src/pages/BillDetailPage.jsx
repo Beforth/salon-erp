@@ -20,7 +20,7 @@ import {
   TableRow,
   TableFooter,
 } from '@/components/ui/table'
-import { formatDateTime, formatCurrency, formatDate, formatDateStored } from '@/lib/utils'
+import { formatDateTime, formatCurrency, formatDate, formatDateStored, formatDateTimeStored } from '@/lib/utils'
 import {
   Dialog,
   DialogContent,
@@ -142,7 +142,7 @@ function BillDetailPage() {
   // Fetch branch employees for reconfigure modal
   const branchId = bill?.branch?.branch_id
   const { data: employeesData } = useQuery({
-    queryKey: ['employees', branchId],
+    queryKey: ['branch-employees', branchId],
     queryFn: () => branchService.getBranchEmployees(branchId),
     enabled: !!branchId,
   })
@@ -753,7 +753,7 @@ function BillDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="font-semibold text-lg">{formatDateStored(bill.bill_date)}</p>
+              <p className="font-semibold text-lg" title="The date and time on the bill. Created on (top) is when it was entered.">{formatDateTimeStored(bill.bill_date)}</p>
               <div className="flex items-center gap-2 flex-wrap">
                 <p className="text-gray-600 font-medium">
                   Bill Book No.: {bill.book_number || '—'}

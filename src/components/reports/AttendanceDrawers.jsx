@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -53,7 +54,7 @@ export function KindBadge({ row }) {
  * (Esc, backdrop, X, or closeRef.current() from the caller). Honours reduced-motion.
  */
 const DRAWER_MS = 250
-function Drawer({ title, subtitle, onClose, children, footer, width = 'max-w-md', z = 'z-50', closeRef }) {
+export function Drawer({ title, subtitle, onClose, children, footer, width = 'max-w-md', z = 'z-50', closeRef }) {
   const [shown, setShown] = useState(false)
   const leaving = useRef(false)
 
@@ -396,5 +397,80 @@ export function DaysDrawer({ employeeId, name, kind, from, to, branchId, onClose
       </Drawer>
       {edit && <MarkDayDrawer target={edit} onClose={() => setEdit(null)} />}
     </>
+  )
+}
+
+const PUNCH_LABEL = { in: 'In', out: 'Out', break_start: 'Break start', break_end: 'Break end' }
+
+/** One person's day: the punches and every service they finished, grouped by bill. showMoney hides the amounts. */
+export function DayWorkDrawer({ employeeId, name, date, branchId, showMoney = true, onClose }) {
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['hub-attendance', 'day-work', employeeId, date, branchId || ''],
+    queryFn: () => reportsService.hubAttendanceDayWork({ employee_id: employeeId, date, branch_id: branchId || undefined }).then((r) => r.data),
+    staleTime: 60000,
+  })
+  const bills = []
+  for (const it of data?.items || []) {
+    let b = bills.find((x) => x.bill_id === it.bill_id)
+    if (!b) { b = { ...it, lines: [], total: 0 }; bills.push(b) }
+    b.lines.push(it)
+    b.total += it.amount
+    if (it.at > b.at) b.at = it.at
+  }
+  const d = new Date(`${date}T00:00:00Z`)
+  const title = `${name || data?.employee || ''} · ${d.getUTCDate()} ${d.toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' })}`
+  return (
+    <Drawer title="Day's work" subtitle={title} onClose={onClose} width="max-w-lg">
+      <div className="space-y-5 p-5 text-sm">
+        {isLoading && <p className="text-muted-foreground">Loading…</p>}
+        {error && <p role="alert" className="text-red-600">Could not load this day.</p>}
+        {data && (
+          <>
+            <p className="text-muted-foreground">
+              {data.items.length} service{data.items.length === 1 ? '' : 's'} on {data.bills} bill{data.bills === 1 ? '' : 's'}
+              {showMoney && <> · <span className="font-semibold text-foreground">₹{Math.round(data.total).toLocaleString('en-IN')}</span></>}
+            </p>
+            <section aria-label="Punches">
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Punches</h3>
+              {data.punches.length === 0 ? <p className="text-muted-foreground">No punches this day.</p> : (
+                <ul className="divide-y rounded-lg border">
+                  {data.punches.map((p) => (
+                    <li key={`${p.at}-${p.type}`} className="flex items-center justify-between gap-3 px-3 py-1.5">
+                      <span className="tabular-nums font-medium">{hhmm(p.at)}</span>
+                      <span>{PUNCH_LABEL[p.type] || p.type}</span>
+                      <span className="truncate text-xs text-muted-foreground">{p.branch}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section aria-label="Bills">
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Bills</h3>
+              {bills.length === 0 ? <p className="text-muted-foreground">No bills done by this person that day.</p> : (
+                <ul className="space-y-2">
+                  {bills.map((b) => (
+                    <li key={b.bill_id} className="rounded-lg border">
+                      <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-1.5">
+                        <Link to={`/bills/${b.bill_id}`} className="font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{b.bill_number}</Link>
+                        <span className="tabular-nums text-xs text-muted-foreground">{hhmm(b.at)}</span>
+                      </div>
+                      <p className="px-3 pt-1.5 text-xs text-muted-foreground">{b.customer} · {b.branch.trim()}</p>
+                      <ul className="px-3 pb-2 pt-1">
+                        {b.lines.map((l) => (
+                          <li key={l.item_id} className="flex justify-between gap-3 py-0.5">
+                            <span>{l.service}{l.shared_with > 0 && <span className="text-xs text-muted-foreground"> · shared with {l.shared_with}</span>}</span>
+                            {showMoney && <span className="tabular-nums">₹{Math.round(l.amount).toLocaleString('en-IN')}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+    </Drawer>
   )
 }

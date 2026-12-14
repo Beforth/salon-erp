@@ -2,14 +2,16 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CalendarDays, CheckCircle2, Clock, Eye, FileText, Inbox, Plus, Search, Settings, Trash2, XCircle, Zap } from 'lucide-react'
+import { Eye, Plus, Settings, Trash2, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SelectField } from '@/components/ui/select-field'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Pager, usePaged } from '@/components/ui/pager'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { usePaged } from '@/components/ui/pager'
+import { useFitRows } from '@/hooks/useFitRows'
 import { payrollService } from '@/services/payroll.service'
 import { branchService } from '@/services/branch.service'
 import { istTodayStr } from '@/components/reports/reportRange'
@@ -31,18 +33,6 @@ function monthBounds(ym) {
 }
 const fmt = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '-')
 const errText = (e) => e?.response?.data?.error?.message || e?.response?.data?.message || e?.message || 'Something went wrong'
-
-function Stat({ icon: Icon, tone, value, label }) {
-  return (
-    <div className="flex items-center gap-3 rounded-xl border bg-card p-4 shadow-sm">
-      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon className="h-[18px] w-[18px]" /></div>
-      <div className="min-w-0">
-        <p className="truncate text-lg font-semibold leading-none">{value}</p>
-        <p className="mt-1 truncate text-xs font-medium text-muted-foreground">{label}</p>
-      </div>
-    </div>
-  )
-}
 
 function SettingsDialog({ open, onClose }) {
   const qc = useQueryClient()
@@ -166,8 +156,9 @@ export default function PayrollPage() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
+  const fit = useFitRows()
 
-  const { data, isLoading, error } = useQuery({ queryKey: ['payroll-cycles'], queryFn: () => payrollService.listCycles().then((r) => r.data || []) })
+  const { data, isLoading, isFetching, error } = useQuery({ queryKey: ['payroll-cycles'], queryFn: () => payrollService.listCycles().then((r) => r.data || []) })
   const { data: branchData } = useQuery({ queryKey: ['branches', 'payroll'], queryFn: () => branchService.getBranches({ is_active: 'true' }) })
   const branches = (branchData?.data || []).filter((b) => b.is_salon !== false)
   const cycles = data || []
@@ -184,103 +175,89 @@ export default function PayrollPage() {
       .filter((c) => (status === 'all' || c.status === status) && (!q || c.name.toLowerCase().includes(q) || (c.branch || '').toLowerCase().includes(q)))
       .sort((a, b) => (a.period_start < b.period_start ? 1 : -1))
   }, [cycles, search, status])
-  const paged = usePaged(filtered, 8)
+  const paged = usePaged(filtered, fit.pageSize ?? 20)
   const hasFilters = search || status !== 'all'
   const inProgress = cycles.filter((c) => c.status !== 'paid').length
   const paid = cycles.filter((c) => c.status === 'paid').length
-  const latest = [...cycles].sort((a, b) => (a.period_end < b.period_end ? 1 : -1))[0]
+
+  const openCycle = (c) => navigate(`/payroll/cycle/${c.id}`)
+  const askDelete = async (c) => {
+    if (c.status !== 'draft' || remove.isPending) return // only a draft can be deleted
+    if (await confirmAction(`Delete the cycle "${c.name}"?`)) remove.mutate(c.id)
+  }
+  const addKey = 'ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground'
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Payroll</h1>
-          <p className="text-sm text-gray-500">Pay cycles and payouts</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setSettingsOpen(true)}><Settings className="mr-1.5 h-4 w-4" />Settings</Button>
-          <Button onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Generate Cycle</Button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat icon={FileText} tone="bg-sky-100 text-sky-600" value={cycles.length} label="Total Pay Cycles" />
-        <Stat icon={Clock} tone="bg-amber-100 text-amber-600" value={inProgress} label="In Progress" />
-        <Stat icon={CheckCircle2} tone="bg-emerald-100 text-emerald-600" value={paid} label="Paid" />
-        <Stat icon={CalendarDays} tone="bg-purple-100 text-purple-600" value={latest ? latest.name : '-'} label="Latest Period" />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[180px] flex-1">
-          <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Search by name or branch..." value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <div className="w-[160px]">
-          <SelectField value={status} onChange={(e) => setStatus(e.target.value)} className="h-10 w-full">
+    <DataList
+      fit={fit}
+      title="Payroll"
+      subtitle="Pay cycles and payouts."
+      headerActions={
+        <>
+          <Button size="sm" variant="outline" onClick={() => setSettingsOpen(true)}><Settings className="mr-1.5 h-4 w-4" />Settings<Kbd className="ml-2">s</Kbd></Button>
+          <Button size="sm" onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Generate cycle<Kbd className={addKey}>a</Kbd></Button>
+        </>
+      }
+      summary={
+        <span className="flex gap-4 text-sm">
+          <span><b className="tabular-nums">{cycles.length}</b> <span className="text-muted-foreground">pay cycles</span></span>
+          <span><b className="tabular-nums">{inProgress}</b> <span className="text-muted-foreground">in progress</span></span>
+          <span><b className="tabular-nums">{paid}</b> <span className="text-muted-foreground">paid</span></span>
+        </span>
+      }
+      search={{ value: search, onChange: setSearch, placeholder: 'Search by name or branch...' }}
+      filters={
+        <>
+          <SelectField aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 w-40 shrink-0 rounded-md border bg-background px-2 text-sm">
             {STATUS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </SelectField>
-        </div>
-        {hasFilters && (
-          <button onClick={() => { setSearch(''); setStatus('all') }} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-            <XCircle className="h-3 w-3" />Clear
-          </button>
-        )}
-      </div>
-
-      <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
-        {isLoading ? <p className="py-12 text-center text-sm text-muted-foreground">Loading payroll…</p>
-          : error ? <p role="alert" className="py-12 text-center text-sm text-destructive">Could not load the cycles. {errText(error)}</p>
-          : filtered.length === 0 ? (
-            <div className="flex flex-col items-center gap-1 py-14 text-center">
-              <Inbox className="h-8 w-8 text-muted-foreground/50" />
-              <p className="font-medium">{cycles.length === 0 ? 'No pay cycles yet' : 'No results found'}</p>
-              <p className="text-sm text-muted-foreground">{cycles.length === 0 ? 'Click "Generate Cycle" to create a payroll period.' : 'Try adjusting your search or filters'}</p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    {['Period', 'Covers', 'Employees', 'Pay Date', 'Status', 'Actions'].map((h) => <TableHead key={h} className="whitespace-nowrap uppercase">{h}</TableHead>)}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {paged.pageItems.map((c) => {
-                    const s = STATUS[c.status] || STATUS.draft
-                    return (
-                      <TableRow key={c.id} className="cursor-pointer" onClick={() => navigate(`/payroll/cycle/${c.id}`)}>
-                        <TableCell className="whitespace-nowrap">
-                          <p className="text-xs font-semibold">{c.name}</p>
-                          <p className="text-[11px] text-muted-foreground">{fmt(c.period_start)} to {fmt(c.period_end)} · {c.days} days</p>
-                          {c.notes && <p className="text-[11px] text-muted-foreground">{c.notes}</p>}
-                        </TableCell>
-                        <TableCell>{c.branch || 'All branches'}</TableCell>
-                        <TableCell>
-                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-secondary text-[11px] font-semibold">{c.staff_count}</span>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">{fmt(c.pay_date)}</TableCell>
-                        <TableCell><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${s.cls}`}>{s.label}</span></TableCell>
-                        <TableCell onClick={(e) => e.stopPropagation()}>
-                          <Button variant="ghost" size="icon" aria-label={`Open ${c.name}`} onClick={() => navigate(`/payroll/cycle/${c.id}`)}><Eye className="h-4 w-4" /></Button>
-                          {c.status === 'draft' && (
-                            <Button variant="ghost" size="icon" aria-label={`Delete ${c.name}`} disabled={remove.isPending}
-                              onClick={async () => { if (await confirmAction(`Delete the cycle "${c.name}"?`)) remove.mutate(c.id) }}>
-                              <Trash2 className="h-4 w-4 text-red-500" />
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-      </div>
-      <Pager {...paged} />
-
+          {hasFilters && <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setStatus('all') }}>Clear</Button>}
+        </>
+      }
+      columns={[
+        {
+          header: 'Period',
+          cell: (c) => (<><span className="font-semibold">{c.name}</span> <span className="text-xs text-muted-foreground">{fmt(c.period_start)} to {fmt(c.period_end)} · {c.days} days</span></>),
+        },
+        { header: 'Covers', cell: (c) => c.branch || 'All branches' },
+        { header: 'Employees', className: 'text-right tabular-nums', cell: (c) => c.staff_count },
+        { header: 'Pay date', className: 'whitespace-nowrap', cell: (c) => fmt(c.pay_date) },
+        {
+          header: 'Status', wrap: true,
+          cell: (c) => { const s = STATUS[c.status] || STATUS.draft; return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${s.cls}`}>{s.label}</span> },
+        },
+        {
+          header: 'Actions', className: 'text-right', actions: true, wrap: true,
+          cell: (c) => (
+            <>
+              <Button variant="ghost" size="icon" aria-label={`Open ${c.name}`} onClick={() => openCycle(c)}><Eye className="h-4 w-4" /></Button>
+              {c.status === 'draft' && (
+                <Button variant="ghost" size="icon" aria-label={`Delete ${c.name}`} disabled={remove.isPending} onClick={() => askDelete(c)}>
+                  <Trash2 className="h-4 w-4 text-red-500" />
+                </Button>
+              )}
+            </>
+          ),
+        },
+      ]}
+      rows={paged.pageItems}
+      rowKey={(c) => c.id}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      errorText={`Could not load the cycles. ${errText(error)}`}
+      emptyTitle="No pay cycles yet"
+      emptyHint='Press a to generate a payroll period.'
+      filtered={!!hasFilters}
+      onClearFilters={() => { setSearch(''); setStatus('all') }}
+      paging={{ page: paged.page, totalPages: paged.totalPages, total: paged.total, setPage: paged.setPage }}
+      onOpen={openCycle}
+      actions={{ x: { run: askDelete, label: 'delete draft' } }}
+      global={{ a: { run: () => setOpen(true), label: 'generate cycle' }, s: { run: () => setSettingsOpen(true), label: 'settings' } }}
+      noun="pay cycles"
+    >
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <GenerateDialog open={open} onClose={() => setOpen(false)} branches={branches} onCreated={() => qc.invalidateQueries({ queryKey: ['payroll-cycles'] })} />
-    </div>
+    </DataList>
   )
 }

@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { KIND_LABEL, KIND_TONE, MarkDayDrawer, hhmm, shiftLabel } from '@/components/reports/AttendanceDrawers'
+import { KIND_LABEL, KIND_TONE, DayWorkDrawer, MarkDayDrawer, hhmm, shiftLabel } from '@/components/reports/AttendanceDrawers'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
 import { arrival, clockHours, duration } from '@/lib/attendanceGrid'
@@ -300,7 +300,7 @@ function WorkingHours({ row, employeeId, data, rows, onSaved }) {
   const workedMin = rows.reduce((n, r) => n + countedMin(r), 0)
   const overtimeMin = rows.reduce((n, r) => n + overMin(r), 0)
   return (
-    <Section title="Working hours to complete" hint={`Hours a day is kept on the staff record. Days are the days counted for this cycle (${days}), the pay day set when the cycle was created. Required hours = hours a day x days. Worked and Overtime are the totals of the Hours and Overtime rows below.`}>
+    <Section title="Working hours to complete" hint={`Hours a day is kept on the staff record. Days are the days counted for this cycle (${days}), the pay day set when the cycle was created. Required hours = hours a day x days. Actual hours and Overtime are the totals of the Hours and Overtime rows below; Worked is the actual hours less late and short hours.`}>
       <div className="flex flex-wrap items-end gap-3 rounded-lg border px-4 py-3">
         <label className="text-xs">Hours a day
           <Input type="number" min="0" max="24" step="0.25" className="mt-1 h-8 w-28" value={hours} onChange={(e) => setHours(e.target.value)} />
@@ -319,11 +319,19 @@ function WorkingHours({ row, employeeId, data, rows, onSaved }) {
             {row.waived_hours > 0 && <p className="basis-full text-xs text-emerald-700">Worked {row.extra_days} more day{row.extra_days === 1 ? '' : 's'} than the {days} counted, so the {row.extra_days} highest penalty day{row.extra_days === 1 ? '' : 's'} ({clockHours(row.waived_hours)} h of late and short hours) {row.extra_days === 1 ? 'is' : 'are'} not cut from pay.</p>}
           </>
         )}
-        <div className="ml-auto grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
           <Mini label={`Required (${days} days)`} value={required == null ? '—' : clockHours(required)} />
-          <Mini label="Worked" value={clockHours(workedMin / 60)} />
+          <Mini label="Hours to system check-out" value={clockHours(workedMin / 60)} />
           <Mini label="Overtime" value={clockHours(overtimeMin / 60)} tone="text-emerald-700" />
           <Mini label="Actual hours − OT" value={clockHours(Math.max(0, workedMin - overtimeMin) / 60)} />
+          {row?.worked_hours != null && (
+            <>
+              <Mini label="Late + short hours" value={clockHours(row.fine_hours)} tone="text-red-600" />
+              <Mini label="Worked (after late + short)" value={clockHours(row.worked_hours)} />
+              <Mini label="Normal hours paid" value={clockHours(row.pay_hours)} />
+              <Mini label="Overtime paid" value={clockHours(row.overtime_hours)} tone="text-emerald-700" />
+            </>
+          )}
         </div>
       </div>
     </Section>
@@ -413,19 +421,21 @@ function FillMissedCheckouts({ cycleId, employeeId, onSaved }) {
 }
 
 /** The cycle as a grid, like the monthly register: a column per date, a row per figure. */
-function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours, showMoney }) {
+function DayGrid({ rows, lastBills = [], from, to, onEdit, onWork, shortHours, showMoney }) {
   const dayRows = showMoney ? DAY_ROWS : DAY_ROWS.filter(([label]) => !MONEY_ROWS.has(label))
   const billByDate = new Map(lastBills.map((b) => [b.date, b]))
   // Shown even on dates with no attendance: a bill there points to a missed punch.
   const billCell = (date) => {
     const b = billByDate.get(date)
-    return b?.last_bill_at ? <span title={`${b.bills} bill${b.bills === 1 ? '' : 's'}`}>{hhmm(b.last_bill_at)}</span> : ''
+    return b?.last_bill_at
+      ? <button type="button" onClick={(e) => { e.stopPropagation(); onWork(date) }} title={`${b.bills} bill${b.bills === 1 ? '' : 's'}: click to see the day's work`} aria-label={`Day's work on ${day(date)}`} className="rounded px-0.5 tabular-nums text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{hhmm(b.last_bill_at)}</button>
+      : ''
   }
   const columns = []
   for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86400000) {
     const date = new Date(t).toISOString().slice(0, 10)
     const found = rows.filter((r) => r.date === date)
-    for (const [i, r] of (found.length ? found : [null]).entries()) columns.push({ key: `${date}-${i}`, date, r, sunday: new Date(t).getUTCDay() === 0 })
+    for (const [i, r] of (found.length ? found : [null]).entries()) columns.push({ key: `${date}-${i}`, date, r, first: i === 0, multi: found.length > 1, sunday: new Date(t).getUTCDay() === 0 })
   }
   const count = (kind) => rows.filter((r) => r.kind === kind).length
   const notes = rows.filter((r) => r.notes)
@@ -451,6 +461,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours, showMoney
                     <button type="button" disabled={!onEdit} onClick={() => onEdit(c)} title={c.r?.branch || undefined} aria-label={`Change attendance for ${day(c.date)}`} className="block w-full py-1 enabled:cursor-pointer enabled:hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       {d.getUTCDate()} {MONTHS[d.getUTCMonth()]}
                       <span className="block text-[9px] font-normal text-muted-foreground">{d.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</span>
+                      {c.multi && c.r?.branch && <span className="block truncate px-0.5 text-[9px] font-normal text-primary">{c.r.branch}</span>}
                     </button>
                   </th>
                 )
@@ -462,7 +473,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, shortHours, showMoney
             {dayRows.map(([label, cell]) => (
               <tr key={label} className="group border-t">
                 <th className="sticky left-0 z-10 border-r-2 bg-card px-2 py-2 text-right text-xs font-normal group-hover:bg-blue-100 group-hover:font-semibold">{label}</th>
-                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums group-hover:bg-blue-100 ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : billCell(c.date)}</td>)}
+                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums group-hover:bg-blue-100 ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : (c.first ? billCell(c.date) : '')}</td>)}
                 <td className="sticky right-0 z-10 bg-slate-100 py-2 text-xs font-semibold tabular-nums group-hover:bg-blue-100 shadow-[inset_1px_0_0_0_#94a3b8]">{rowTotal(label, rows, shortHours)}</td>
               </tr>
             ))}
@@ -497,6 +508,7 @@ export default function EmployeePayrollView() {
   const row = data?.pay_row
   const rows = useMemo(() => data?.days || [], [data])
   const [edit, setEdit] = useState(null)
+  const [work, setWork] = useState(null)
   const showMoney = useCanSeePayrollMoney()
   const locked = data?.cycle.status === 'paid'
   const openDay = ({ date, r }) => setEdit(r ? { ...r, name: data.employee.name } : { employee_id: employeeId, name: data.employee.name, date, kind: 'unmarked' })
@@ -525,7 +537,7 @@ export default function EmployeePayrollView() {
                   <ApplyLateRules cycleId={cycleId} employeeId={employeeId} onSaved={refresh} />
                 </div>
               )}
-              <DayGrid showMoney={showMoney} shortHours={row?.short_hours} rows={rows} lastBills={data.last_bills} from={data.cycle.period_start} to={data.cycle.period_end} onEdit={locked ? undefined : openDay} />
+              <DayGrid showMoney={showMoney} shortHours={row?.short_hours} rows={rows} lastBills={data.last_bills} from={data.cycle.period_start} to={data.cycle.period_end} onEdit={locked ? undefined : openDay} onWork={(date) => setWork(date)} />
             </Section>
 
             {showMoney && <>
@@ -533,9 +545,10 @@ export default function EmployeePayrollView() {
               {!inc ? <p className="text-sm text-muted-foreground">No incentive applies to this person.</p> : (
                 <div className="space-y-3">
                   {inc.paid_out && <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">This month's incentive was already paid out from the incentives screen, so it is not added again here.</p>}
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     <Mini label="Incentive" value={formatCurrency(inc.incentive)} />
                     <Mini label="Punctuality reward" value={formatCurrency(inc.punctuality)} />
+                    <Mini label="Star points" value={inc.total_stars} />
                     <Mini label="Services done" value={inc.service_count} />
                     <Mini label="Revenue credited" value={formatCurrency(inc.service_revenue)} />
                   </div>
@@ -588,6 +601,7 @@ export default function EmployeePayrollView() {
             </>}
           </div>
         )}
+      {work && <DayWorkDrawer employeeId={employeeId} name={data.employee.name} date={work} showMoney={showMoney} onClose={() => setWork(null)} />}
       {edit && <MarkDayDrawer target={edit} onClose={() => setEdit(null)} onSaved={refresh} />}
     </div>
   )

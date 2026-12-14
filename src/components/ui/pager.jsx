@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Kbd } from '@/components/ui/kbd'
 
 /** Client-side paging for long in-memory lists. Resets to page 1 when the list changes. */
 export function usePaged(items, pageSize = 25) {
@@ -13,21 +14,21 @@ export function usePaged(items, pageSize = 25) {
   return { pageItems: items.slice(start, start + pageSize), page: current, setPage, totalPages, total, start, pageSize }
 }
 
-/** Prev/next bar; renders nothing when everything fits on one page. */
-export function Pager({ page, totalPages, total, start, pageSize, setPage, className = '' }) {
+/** Prev/next bar; renders nothing when everything fits on one page. `keys` shows the arrow-key hints on the buttons. */
+export function Pager({ page, totalPages, total, start, pageSize, setPage, className = '', keys = false }) {
   if (totalPages <= 1) return null
   const from = start + 1
   const to = Math.min(start + pageSize, total)
   return (
     <div className={`flex items-center justify-between gap-2 pt-2 text-sm ${className}`}>
-      <span className="text-muted-foreground">{from}–{to} of {total}</span>
+      <span className="tabular-nums text-muted-foreground">{from}–{to} of {total}</span>
       <div className="flex items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">
-          <ChevronLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />{keys && <Kbd className="ml-1">←</Kbd>}
         </Button>
         <span className="tabular-nums text-muted-foreground">Page {page} of {totalPages}</span>
         <Button type="button" variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)} aria-label="Next page">
-          <ChevronRight className="h-4 w-4" />
+          {keys && <Kbd className="mr-1">→</Kbd>}<ChevronRight className="h-4 w-4" />
         </Button>
       </div>
     </div>

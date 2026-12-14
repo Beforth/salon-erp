@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -6,10 +6,13 @@ import { inventoryService } from '@/services/inventory.service'
 import { productService } from '@/services/product.service'
 import { branchService } from '@/services/branch.service'
 import { reportsService } from '@/services/reports.service'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { usePaged } from '@/components/ui/pager'
+import { useFitRows } from '@/hooks/useFitRows'
 import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
@@ -29,18 +32,13 @@ import {
 import {
   AlertTriangle,
   ArrowRightLeft,
-  CheckCircle,
-  ClipboardList,
+  Droplets,
   Loader2,
   Minus,
-  Package,
   Plus,
-  Search,
-  ShieldCheck,
-  Warehouse,
-  Droplets,
   Printer,
   Trash2,
+  Warehouse,
 } from 'lucide-react'
 import TakeInUseModal from '@/components/modals/TakeInUseModal'
 import BarcodeImage from '@/components/BarcodeImage'
@@ -80,6 +78,9 @@ function InventoryPage() {
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
   const [page, setPage] = useState(1)
+  const fit = useFitRows()
+  const { pageSize } = fit
+  const [activeTab, setActiveTab] = useState('stock')
   const [selectedLocation, setSelectedLocation] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -96,13 +97,15 @@ function InventoryPage() {
   })
   const inUseDetail = inUseDetailData?.data || inUseDetailData
 
-  const { data: inventoryData, isLoading } = useQuery({
-    queryKey: ['inventory', { page, location_id: selectedLocation }],
+  const { data: inventoryData, isLoading, isFetching, error }  = useQuery({
+    queryKey: ['inventory', { page, limit: pageSize, location_id: selectedLocation }],
     queryFn: () => inventoryService.getInventory({
       page,
-      limit: 20,
+      limit: pageSize,
       location_id: selectedLocation || undefined,
     }),
+    enabled: pageSize != null,
+    placeholderData: (prev) => prev,
   })
 
   const { data: locationsData } = useQuery({
@@ -141,6 +144,8 @@ function InventoryPage() {
   const lowStockProducts = lowStockData?.data || []
   const branches = branchesData?.data || []
   const openContainers = openContainersData?.data || openContainersData || []
+  useEffect(() => { setPage(1) }, [pageSize])
+  const inUsePaged = usePaged(openContainers, pageSize ?? 20)
 
   const discardBottleMutation = useMutation({
     mutationFn: inventoryService.discardOpenContainer,
@@ -222,392 +227,39 @@ function InventoryPage() {
     })
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Inventory Control</h1>
-          <p className="text-sm text-gray-500 mt-1">Location-wise stock, reservations, low stock alerts, and adjustments.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => navigate('/inventory/transfers')}>
-            <ArrowRightLeft className="h-4 w-4 mr-2" />
-            Stock Transfers
-          </Button>
-          <Button onClick={() => openAdjustModal(null, 'add')}>
-            <Plus className="h-4 w-4 mr-2" />
-            Adjust Stock
-          </Button>
-        </div>
-      </div>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Droplets className="h-5 w-5 text-blue-600" />
-              Products in use
-            </CardTitle>
-            <div className="flex flex-wrap gap-2">
-              <SearchableSelect
-                options={branches.map(b => ({ value: b.branch_id, label: b.name }))}
-                value={inUseBranchId}
-                onChange={setInUseBranchId}
-                placeholder="Branch"
-                triggerClassName="w-[200px] h-9"
-              />
-              <Button
-                size="sm"
-                onClick={() => setShowTakeInUseModal(true)}
-                disabled={!inUseBranchId}
-              >
-                <Plus className="h-4 w-4 mr-1" />
-                Take in use
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <p className="text-sm text-gray-500 mb-3">
-            Stock is in pieces; usage is tracked in ml/g per product. Take a piece in use, stick the barcode on it, and service recipes deduct from here.
-          </p>
-          {loadingOpenContainers ? (
-            <div className="flex justify-center py-6"><Loader2 className="h-6 w-6 animate-spin text-gray-400" /></div>
-          ) : openContainers.length === 0 ? (
-            <p className="text-sm text-gray-400 italic py-4 text-center">No products in use at this branch.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Barcode</TableHead>
-                  <TableHead>Remaining</TableHead>
-                  <TableHead>Used</TableHead>
-                  <TableHead>In use since</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {openContainers.map((c) => (
-                  <TableRow key={c.open_container_id}>
-                    <TableCell className="font-medium">{c.product_name}</TableCell>
-                    <TableCell>
-                      {c.barcode ? (
-                        <button
-                          type="button"
-                          className="font-mono text-xs text-blue-600 hover:underline"
-                          onClick={() => setViewInUseContainer(c)}
-                        >
-                          {c.barcode}
-                        </button>
-                      ) : '—'}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">
-                        {c.remaining_volume} / {c.initial_volume} {c.volume_unit}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      <span className="font-medium text-gray-800">
-                        {c.consumed_volume ?? (c.initial_volume - c.remaining_volume)} {c.volume_unit}
-                      </span>
-                      {(c.usage_count ?? 0) > 0 && (
-                        <span className="block text-xs text-gray-500">
-                          {c.usage_count} service{c.usage_count !== 1 ? 's' : ''}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-sm text-gray-500">
-                      <span>{formatDateTime(c.opened_at)}</span>
-                      {c.opened_by_name && (
-                        <span className="block text-xs text-gray-400">by {c.opened_by_name}</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        {c.barcode && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            title="Print label"
-                            onClick={() => {
-                              printOpenBottleLabel(c, DEFAULT_LABEL_SIZE).catch(() => {
-                                toast.error('Failed to print label')
-                              })
-                            }}
-                          >
-                            <Printer className="h-4 w-4" />
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-red-600 hover:text-red-700"
-                          onClick={async () => {
-                            if (await confirmAction(`Stop tracking ${c.product_name} and mark as discarded?`)) {
-                              discardBottleMutation.mutate(c.open_container_id)
-                            }
-                          }}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+  const printLabel = (c) => {
+    printOpenBottleLabel(c, DEFAULT_LABEL_SIZE).catch(() => {
+      toast.error('Failed to print label')
+    })
+  }
+  const discardBottle = async (c) => {
+    if (await confirmAction(`Stop tracking ${c.product_name} and mark as discarded?`)) {
+      discardBottleMutation.mutate(c.open_container_id)
+    }
+  }
+  const openTakeInUse = () => { if (inUseBranchId) setShowTakeInUseModal(true) }
+  const addKey = 'ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground'
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-md bg-blue-50">
-                <Warehouse className="h-5 w-5 text-blue-700" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500">On Hand</p>
-                <p className="text-2xl font-semibold">{summary.onHand}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-md bg-amber-50">
-                <ShieldCheck className="h-5 w-5 text-amber-700" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500">Reserved</p>
-                <p className="text-2xl font-semibold">{summary.reserved}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-md bg-green-50">
-                <CheckCircle className="h-5 w-5 text-green-700" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500">Available</p>
-                <p className="text-2xl font-semibold">{summary.available}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className={summary.lowStock > 0 ? 'border-red-200' : ''}>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-md bg-red-50">
-                <AlertTriangle className="h-5 w-5 text-red-700" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-500">Low Stock Rows</p>
-                <p className="text-2xl font-semibold">{summary.lowStock}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+  const tabs = (
+    <div className="inline-flex rounded-lg border bg-muted/40 p-0.5" role="tablist" aria-label="View">
+      {[['stock', 'Stock by location', Warehouse], ['inuse', 'Products in use', Droplets]].map(([key, label, Icon]) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === key}
+          onClick={() => setActiveTab(key)}
+          className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${activeTab === key ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          <Icon className="h-4 w-4" />{label}
+        </button>
+      ))}
+    </div>
+  )
 
-      {lowStockProducts.length > 0 && (
-        <Card className="border-red-200">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2 text-red-700">
-              <AlertTriangle className="h-5 w-5" />
-              Location-specific Low Stock
-              <Badge variant="destructive">{lowStockProducts.length}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-              {lowStockProducts.slice(0, 6).map((product) => (
-                <div
-                  key={`${product.product_id}-${product.location?.location_id || 'all'}`}
-                  className="rounded-md border border-red-100 bg-red-50 p-3"
-                >
-                  <div className="font-medium text-sm text-gray-900">{product.product_name}</div>
-                  <div className="text-xs text-gray-600 mt-1">{product.location?.location_name || 'Unknown location'}</div>
-                  <div className="mt-2 flex items-center justify-between text-sm">
-                    <span>Available: <b>{product.available_quantity ?? product.total_stock}</b></span>
-                    <span>Need: <b>{product.reorder_level}</b></span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardContent className="p-4">
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_220px_180px] gap-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
-              <Input
-                className="pl-9"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search product, barcode, or location"
-              />
-            </div>
-            <div>
-              <SelectField
-                className="w-full h-10 px-3 border rounded-md bg-white"
-                value={selectedLocation}
-                onChange={(e) => {
-                  setSelectedLocation(e.target.value)
-                  setPage(1)
-                }}
-              >
-                <option value="">All locations</option>
-                {locations.map((loc) => (
-                  <option key={loc.location_id} value={loc.location_id}>
-                    {loc.location_name}
-                  </option>
-                ))}
-              </SelectField>
-            </div>
-            <div>
-              <SelectField
-                className="w-full h-10 px-3 border rounded-md bg-white"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-              >
-                <option value="all">All status</option>
-                <option value="low">Low stock</option>
-                <option value="reserved">Reserved</option>
-                <option value="available">Healthy</option>
-              </SelectField>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <ClipboardList className="h-5 w-5" />
-            Stock by Location
-            <Badge variant="secondary">{pagination.total} records</Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="flex items-center justify-center py-10">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          ) : visibleInventory.length === 0 ? (
-            <div className="text-center py-12 text-gray-500">
-              <Package className="h-10 w-10 mx-auto mb-3 opacity-30" />
-              No inventory records match the current filters.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Location</TableHead>
-                    <TableHead className="text-right">On Hand</TableHead>
-                    <TableHead className="text-right">Reserved</TableHead>
-                    <TableHead className="text-right">Available</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Batch / Expiry</TableHead>
-                    <TableHead>Updated</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {visibleInventory.map((item) => (
-                    <TableRow key={item.inventory_id}>
-                      <TableCell>
-                        <div className="font-medium">{item.product.product_name}</div>
-                        <div className="text-xs text-gray-500">
-                          {item.product.barcode || item.product.sku || 'No barcode'}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div>{item.location.location_name}</div>
-                        <div className="text-xs text-gray-500">{item.location.location_type}</div>
-                      </TableCell>
-                      <TableCell className="text-right font-semibold">{item.quantity}</TableCell>
-                      <TableCell className="text-right">
-                        {item.reserved_quantity > 0 ? (
-                          <span className="font-medium text-amber-700">{item.reserved_quantity}</span>
-                        ) : (
-                          <span className="text-gray-400">0</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold">{item.available_quantity}</TableCell>
-                      <TableCell>
-                        {item.is_low_stock ? (
-                          <Badge variant="destructive" className="gap-1">
-                            <AlertTriangle className="h-3 w-3" />
-                            Low
-                          </Badge>
-                        ) : item.reserved_quantity > 0 ? (
-                          <Badge variant="warning">Reserved</Badge>
-                        ) : (
-                          <Badge variant="success">Healthy</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <div className="text-sm">{item.batch_number || '-'}</div>
-                        <div className="text-xs text-gray-500">{formatDate(item.expiry_date)}</div>
-                      </TableCell>
-                      <TableCell className="text-gray-500">{formatDate(item.updated_at)}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button size="sm" variant="ghost" onClick={() => openAdjustModal(item, 'add')}>
-                            <Plus className="h-4 w-4" />
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={() => openAdjustModal(item, 'subtract')}>
-                            <Minus className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-
-          {pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between mt-4">
-              <p className="text-sm text-gray-500">
-                Page {pagination.page} of {pagination.totalPages}
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-                  disabled={page === pagination.totalPages}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
+  const modals = (
+    <>
       <Dialog open={showAdjustModal} onOpenChange={setShowAdjustModal}>
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
@@ -782,7 +434,218 @@ function InventoryPage() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </>
+  )
+
+  if (activeTab === 'inuse') {
+    return (
+      <DataList
+        key="inuse"
+        fit={fit}
+        title="Inventory Control"
+        subtitle="Products in use: stock is in pieces; usage is tracked in ml/g per product. Take a piece in use, stick the barcode on it, and service recipes deduct from here."
+        headerActions={
+          <Button size="sm" onClick={openTakeInUse} disabled={!inUseBranchId}>
+            <Plus className="mr-1.5 h-4 w-4" />Take in use<Kbd className={addKey}>a</Kbd>
+          </Button>
+        }
+        tabs={tabs}
+        filters={
+          <SearchableSelect
+            options={branches.map(b => ({ value: b.branch_id, label: b.name }))}
+            value={inUseBranchId}
+            onChange={setInUseBranchId}
+            placeholder="Branch"
+            triggerClassName="w-[200px] h-9"
+          />
+        }
+        columns={[
+          { header: 'Product', className: 'font-medium', cell: (c) => c.product_name },
+          {
+            header: 'Barcode', wrap: true, actions: true,
+            cell: (c) => c.barcode ? (
+              <button type="button" className="font-mono text-xs text-blue-600 hover:underline" onClick={() => setViewInUseContainer(c)}>{c.barcode}</button>
+            ) : '—',
+          },
+          {
+            header: 'Remaining', wrap: true,
+            cell: (c) => <Badge variant="secondary">{c.remaining_volume} / {c.initial_volume} {c.volume_unit}</Badge>,
+          },
+          {
+            header: 'Used', className: 'whitespace-nowrap',
+            cell: (c) => (
+              <>
+                <span className="font-medium text-gray-800">{c.consumed_volume ?? (c.initial_volume - c.remaining_volume)} {c.volume_unit}</span>
+                {(c.usage_count ?? 0) > 0 && (
+                  <span className="ml-1 text-xs text-gray-500">({c.usage_count} service{c.usage_count !== 1 ? 's' : ''})</span>
+                )}
+              </>
+            ),
+          },
+          {
+            header: 'In use since', className: 'whitespace-nowrap text-gray-500',
+            cell: (c) => (
+              <>
+                {formatDateTime(c.opened_at)}
+                {c.opened_by_name && <span className="ml-1 text-xs text-gray-400">by {c.opened_by_name}</span>}
+              </>
+            ),
+          },
+          {
+            header: 'Actions', className: 'text-right', actions: true, wrap: true,
+            cell: (c) => (
+              <div className="flex justify-end gap-1">
+                {c.barcode && (
+                  <Button variant="ghost" size="sm" title="Print label" aria-label="Print label" onClick={() => printLabel(c)}>
+                    <Printer className="h-4 w-4" />
+                  </Button>
+                )}
+                <Button variant="ghost" size="sm" className="text-red-600 hover:text-red-700" aria-label="Discard" onClick={() => discardBottle(c)}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ),
+          },
+        ]}
+        rows={inUsePaged.pageItems}
+        rowKey={(c) => c.open_container_id}
+        isLoading={loadingOpenContainers}
+        emptyTitle={inUseBranchId ? 'No products in use at this branch.' : 'Pick a branch'}
+        emptyHint={inUseBranchId ? 'Press a to take a product in use.' : 'Choose a branch to see its products in use.'}
+        paging={{ page: inUsePaged.page, totalPages: inUsePaged.totalPages, total: inUsePaged.total, setPage: inUsePaged.setPage }}
+        onOpen={(c) => { if (c.barcode) setViewInUseContainer(c) }}
+        actions={{
+          p: { run: (c) => printLabel(c), label: 'print label', when: (c) => !!c.barcode },
+          x: { run: discardBottle, label: 'discard' },
+        }}
+        global={{
+          ...(inUseBranchId ? { a: { run: openTakeInUse, label: 'take in use' } } : {}),
+          s: { run: () => setActiveTab('stock'), label: 'stock tab' },
+        }}
+        noun="products in use"
+      >
+        {modals}
+      </DataList>
+    )
+  }
+
+  const hasFilters = !!search.trim() || statusFilter !== 'all' || !!selectedLocation
+  const clearFilters = () => { setSearch(''); setStatusFilter('all'); setSelectedLocation(''); setPage(1) }
+
+  return (
+    <DataList
+      key="stock"
+      fit={fit}
+      title="Inventory Control"
+      subtitle="Location-wise stock, reservations, low stock alerts, and adjustments."
+      headerActions={
+        <>
+          <Button size="sm" variant="outline" onClick={() => navigate('/inventory/transfers')}>
+            <ArrowRightLeft className="mr-1.5 h-4 w-4" />Stock Transfers<Kbd className="ml-2">t</Kbd>
+          </Button>
+          <Button size="sm" onClick={() => openAdjustModal(null, 'add')}>
+            <Plus className="mr-1.5 h-4 w-4" />Adjust Stock<Kbd className={addKey}>a</Kbd>
+          </Button>
+        </>
+      }
+      tabs={tabs}
+      summary={
+        <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+          <span><b className="tabular-nums">{summary.onHand}</b> <span className="text-muted-foreground">on hand</span></span>
+          <span><b className="tabular-nums text-amber-700">{summary.reserved}</b> <span className="text-muted-foreground">reserved</span></span>
+          <span><b className="tabular-nums text-green-700">{summary.available}</b> <span className="text-muted-foreground">available</span></span>
+          <span><b className={`tabular-nums ${summary.lowStock > 0 ? 'text-red-600' : ''}`}>{summary.lowStock}</b> <span className="text-muted-foreground">low stock rows (page)</span></span>
+          {lowStockProducts.length > 0 && (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 text-red-700 hover:underline"
+              onClick={() => { setStatusFilter('low'); setPage(1) }}
+              title={lowStockProducts.slice(0, 6).map((p) => `${p.product_name} @ ${p.location?.location_name || 'Unknown location'}: ${p.available_quantity ?? p.total_stock} / need ${p.reorder_level}`).join('\n')}
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />{lowStockProducts.length} low stock products: show
+            </button>
+          )}
+        </span>
+      }
+      search={{ value: search, onChange: setSearch, placeholder: 'Search product, barcode, or location' }}
+      filters={
+        <>
+          <SelectField
+            className="h-9 w-[200px] rounded-md border bg-white px-3 text-sm"
+            value={selectedLocation}
+            onChange={(e) => { setSelectedLocation(e.target.value); setPage(1) }}
+          >
+            <option value="">All locations</option>
+            {locations.map((loc) => (
+              <option key={loc.location_id} value={loc.location_id}>{loc.location_name}</option>
+            ))}
+          </SelectField>
+          <SelectField
+            className="h-9 w-[160px] rounded-md border bg-white px-3 text-sm"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="all">All status</option>
+            <option value="low">Low stock</option>
+            <option value="reserved">Reserved</option>
+            <option value="available">Healthy</option>
+          </SelectField>
+        </>
+      }
+      columns={[
+        { header: 'Product', cell: (item) => (<><span className="font-medium">{item.product.product_name}</span> <span className="ml-1 text-xs text-gray-500">{item.product.barcode || item.product.sku || 'No barcode'}</span></>) },
+        { header: 'Location', cell: (item) => (<>{item.location.location_name} <span className="ml-1 text-xs text-gray-500">{item.location.location_type}</span></>) },
+        { header: 'On Hand', className: 'text-right font-semibold tabular-nums', cell: (item) => item.quantity },
+        {
+          header: 'Reserved', className: 'text-right tabular-nums',
+          cell: (item) => item.reserved_quantity > 0 ? <span className="font-medium text-amber-700">{item.reserved_quantity}</span> : <span className="text-gray-400">0</span>,
+        },
+        { header: 'Available', className: 'text-right font-semibold tabular-nums', cell: (item) => item.available_quantity },
+        {
+          header: 'Status', wrap: true,
+          cell: (item) => item.is_low_stock ? (
+            <Badge variant="destructive" className="gap-1"><AlertTriangle className="h-3 w-3" />Low</Badge>
+          ) : item.reserved_quantity > 0 ? (
+            <Badge variant="warning">Reserved</Badge>
+          ) : (
+            <Badge variant="success">Healthy</Badge>
+          ),
+        },
+        { header: 'Batch / Expiry', cell: (item) => (<>{item.batch_number || '-'} <span className="ml-1 text-xs text-gray-500">{formatDate(item.expiry_date)}</span></>) },
+        { header: 'Updated', className: 'whitespace-nowrap text-gray-500', cell: (item) => formatDate(item.updated_at) },
+        {
+          header: 'Actions', className: 'text-right', actions: true, wrap: true,
+          cell: (item) => (
+            <div className="flex justify-end gap-1">
+              <Button size="sm" variant="ghost" aria-label="Add stock" onClick={() => openAdjustModal(item, 'add')}><Plus className="h-4 w-4" /></Button>
+              <Button size="sm" variant="ghost" aria-label="Remove stock" onClick={() => openAdjustModal(item, 'subtract')}><Minus className="h-4 w-4" /></Button>
+            </div>
+          ),
+        },
+      ]}
+      rows={visibleInventory}
+      rowKey={(item) => item.inventory_id}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      errorText="Could not load inventory. Try again."
+      emptyTitle="No inventory records"
+      filtered={hasFilters}
+      onClearFilters={clearFilters}
+      paging={{ page, totalPages: pagination.totalPages || 1, total: pagination.total, setPage }}
+      actions={{
+        i: { run: (item) => openAdjustModal(item, 'add'), label: 'stock in' },
+        o: { run: (item) => openAdjustModal(item, 'subtract'), label: 'stock out' },
+      }}
+      global={{
+        a: { run: () => openAdjustModal(null, 'add'), label: 'adjust stock' },
+        t: { run: () => navigate('/inventory/transfers'), label: 'transfers' },
+        u: { run: () => setActiveTab('inuse'), label: 'in use tab' },
+      }}
+      noun="records"
+    >
+      {modals}
+    </DataList>
   )
 }
 

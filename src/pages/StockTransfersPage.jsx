@@ -3,19 +3,10 @@ import { useSelector } from 'react-redux'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { inventoryService } from '@/services/inventory.service'
 import { productService } from '@/services/product.service'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import {
   Dialog,
   DialogContent,
@@ -40,7 +31,10 @@ import { toast } from 'sonner'
 import { formatDate } from '@/lib/utils'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction, promptAction } from '@/lib/dialogs'
-import { isSuperRole } from '@/lib/permissions'
+import { isSuperRole, useCan } from '@/lib/permissions'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { useFitRows } from '@/hooks/useFitRows'
 import Can from '@/components/auth/Can'
 
 const statusConfig = {
@@ -53,7 +47,12 @@ function StockTransfersPage() {
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
   const isBranchStaff = !isSuperRole(user?.role)
+  const can = useCan()
+  const canManageTransfers = can('transfers.manage')
+  const fit = useFitRows()
+  const { pageSize } = fit
   const [page, setPage] = useState(1)
+  useEffect(() => { setPage(1) }, [pageSize])
   const [statusFilter, setStatusFilter] = useState('')
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showDetailModal, setShowDetailModal] = useState(false)
@@ -66,13 +65,15 @@ function StockTransfersPage() {
   })
 
   // Fetch transfers
-  const { data: transfersData, isLoading } = useQuery({
-    queryKey: ['stock-transfers', { page, status: statusFilter }],
+  const { data: transfersData, isLoading, isFetching, error } = useQuery({
+    queryKey: ['stock-transfers', { page, status: statusFilter, limit: pageSize }],
     queryFn: () => inventoryService.getTransfers({
       page,
-      limit: 20,
+      limit: pageSize,
       status: statusFilter || undefined
     }),
+    enabled: pageSize != null,
+    placeholderData: (prev) => prev,
   })
 
   // Fetch locations
@@ -295,254 +296,111 @@ function StockTransfersPage() {
     return loc?.location_name || 'Unknown'
   }
 
+  const askAccept = (transfer) => {
+    setSelectedTransfer(transfer)
+    approveMutation.mutate(transfer.transfer_id)
+  }
+  const openCreate = () => { resetTransferForm(); setShowCreateModal(true) }
+  const pendingCount = transfers.filter((t) => t.status === 'pending').length
+  const completedCount = transfers.filter((t) => t.status === 'completed').length
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Stock Transfers</h1>
-          <p className="text-gray-500">
-            Request stock from your branch — receiving branch cashiers/managers accept via notification
-          </p>
-        </div>
-        <Can permission="transfers.manage"><Button onClick={() => { resetTransferForm(); setShowCreateModal(true) }}>
-          <Plus className="h-4 w-4 mr-2" />
-          Request Transfer
-        </Button></Can>
-      </div>
-
-      {pendingIncoming > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <strong>{pendingIncoming}</strong> transfer{pendingIncoming > 1 ? 's' : ''} waiting for your branch to accept.
-          Check notifications or review pending rows below.
-        </div>
-      )}
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-yellow-100 rounded-lg">
-                <Clock className="h-5 w-5 text-yellow-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Pending</p>
-                <p className="text-2xl font-bold">
-                  {transfers.filter(t => t.status === 'pending').length}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-green-100 rounded-lg">
-                <CheckCircle className="h-5 w-5 text-green-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Completed</p>
-                <p className="text-2xl font-bold">
-                  {transfers.filter(t => t.status === 'completed').length}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 rounded-lg">
-                <ArrowRightLeft className="h-5 w-5 text-blue-600" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Total Transfers</p>
-                <p className="text-2xl font-bold">{pagination.total}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Filters */}
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex gap-4">
-            <div className="w-48">
-              <Label className="mb-2 block">Filter by Status</Label>
-              <SelectField
-                className="w-full h-10 px-3 border rounded-md"
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value)
-                  setPage(1)
-                }}
+    <DataList
+      fit={fit}
+      title="Stock Transfers"
+      subtitle="Request stock from your branch; receiving branch cashiers/managers accept via notification."
+      headerActions={
+        <Can permission="transfers.manage">
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="mr-1.5 h-4 w-4" />Request transfer<Kbd className="ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">a</Kbd>
+          </Button>
+        </Can>
+      }
+      summary={
+        <p className="text-sm text-muted-foreground">
+          {pendingIncoming > 0 && (
+            <span className="mr-3 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 font-medium text-amber-900">
+              {pendingIncoming} waiting for your branch to accept
+            </span>
+          )}
+          On this page: <span className="font-semibold tabular-nums text-foreground">{pendingCount}</span> pending
+          {' · '}<span className="font-semibold tabular-nums text-foreground">{completedCount}</span> completed
+        </p>
+      }
+      filters={
+        <SelectField
+          className="h-9 w-48 rounded-md border px-3 text-sm"
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}
+        >
+          <option value="">All Status</option>
+          <option value="pending">Pending</option>
+          <option value="completed">Completed</option>
+          <option value="cancelled">Cancelled</option>
+        </SelectField>
+      }
+      columns={[
+        { header: 'Transfer ID', className: 'font-mono text-xs', cell: (t) => `#${t.transfer_id.slice(0, 8)}` },
+        { header: 'From', cell: (t) => (
+          <span><span className="font-medium">{t.from_location?.location_name || 'Unknown'}</span>{t.from_location?.location_type && <span className="ml-1.5 text-xs text-gray-500">{t.from_location.location_type}</span>}</span>
+        ) },
+        { header: '', className: 'w-[32px]', wrap: true, cell: () => <ArrowRight className="h-4 w-4 text-gray-400" /> },
+        { header: 'To', cell: (t) => (
+          <span><span className="font-medium">{t.to_location?.location_name || 'Unknown'}</span>{t.to_location?.location_type && <span className="ml-1.5 text-xs text-gray-500">{t.to_location.location_type}</span>}</span>
+        ) },
+        { header: 'Items', className: 'whitespace-nowrap', cell: (t) => <Badge variant="outline">{t.items?.length || 0} products</Badge> },
+        { header: 'Date', className: 'whitespace-nowrap text-gray-500', cell: (t) => formatDate(t.requested_at) },
+        { header: 'Status', wrap: true, className: 'whitespace-nowrap', cell: (t) => {
+          const StatusIcon = statusConfig[t.status]?.icon || Clock
+          return (
+            <span className="flex items-center gap-2">
+              <Badge variant={statusConfig[t.status]?.variant || 'secondary'} className="flex w-fit items-center gap-1">
+                <StatusIcon className="h-3 w-3" />
+                {statusConfig[t.status]?.label || t.status}
+              </Badge>
+              {t.status === 'pending' && t.can_approve && <span className="text-xs font-medium text-green-700">Accept at your branch</span>}
+              {t.status === 'pending' && !t.can_approve && (
+                <span className="max-w-[160px] truncate text-xs text-gray-500">Awaiting {t.to_location?.branch?.name || 'receiving branch'}</span>
+              )}
+            </span>
+          )
+        } },
+        { header: '', className: 'w-[100px] text-right', actions: true, wrap: true, cell: (t) => (
+          <div className="flex justify-end gap-1">
+            <Button variant="ghost" size="sm" aria-label="View transfer" onClick={() => viewTransferDetails(t)}><Eye className="h-4 w-4" /></Button>
+            {t.can_approve && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-green-600 hover:text-green-700"
+                title="Accept transfer (y)"
+                aria-label="Accept transfer"
+                onClick={() => askAccept(t)}
+                disabled={approveMutation.isPending}
               >
-                <option value="">All Status</option>
-                <option value="pending">Pending</option>
-                <option value="completed">Completed</option>
-                <option value="cancelled">Cancelled</option>
-              </SelectField>
-            </div>
+                <Check className="h-4 w-4" />
+              </Button>
+            )}
           </div>
-        </CardContent>
-      </Card>
-
-      {/* Transfers Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ArrowRightLeft className="h-5 w-5" />
-            Transfer History
-            <Badge variant="secondary" className="ml-2">
-              {pagination.total} transfers
-            </Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="flex items-center justify-center py-10">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          ) : transfers.length === 0 ? (
-            <div className="text-center py-10 text-gray-500">
-              <ArrowRightLeft className="h-12 w-12 mx-auto mb-3 opacity-20" />
-              <p>No transfers found.</p>
-              <Can permission="transfers.manage"><Button className="mt-4" onClick={() => setShowCreateModal(true)}>
-                Create Your First Transfer
-              </Button></Can>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Transfer ID</TableHead>
-                  <TableHead>From</TableHead>
-                  <TableHead></TableHead>
-                  <TableHead>To</TableHead>
-                  <TableHead>Items</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {transfers.map((transfer) => {
-                  const StatusIcon = statusConfig[transfer.status]?.icon || Clock
-                  return (
-                    <TableRow key={transfer.transfer_id}>
-                      <TableCell className="font-mono text-sm">
-                        #{transfer.transfer_id.slice(0, 8)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="font-medium">
-                          {transfer.from_location?.location_name || 'Unknown'}
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          {transfer.from_location?.location_type}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <ArrowRight className="h-4 w-4 text-gray-400" />
-                      </TableCell>
-                      <TableCell>
-                        <div className="font-medium">
-                          {transfer.to_location?.location_name || 'Unknown'}
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          {transfer.to_location?.location_type}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">
-                          {transfer.items?.length || 0} products
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-gray-500">
-                        {formatDate(transfer.requested_at)}
-                      </TableCell>
-                      <TableCell>
-                        <div className="space-y-1">
-                          <Badge
-                            variant={statusConfig[transfer.status]?.variant || 'secondary'}
-                            className="flex items-center gap-1 w-fit"
-                          >
-                            <StatusIcon className="h-3 w-3" />
-                            {statusConfig[transfer.status]?.label || transfer.status}
-                          </Badge>
-                          {transfer.status === 'pending' && transfer.can_approve && (
-                            <p className="text-xs text-green-700 font-medium">Accept at your branch</p>
-                          )}
-                          {transfer.status === 'pending' && !transfer.can_approve && (
-                            <p className="text-xs text-gray-500">
-                              Awaiting {transfer.to_location?.branch?.name || 'receiving branch'}
-                            </p>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => viewTransferDetails(transfer)}
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          {transfer.can_approve && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-green-600 hover:text-green-700"
-                              title="Accept transfer"
-                              onClick={() => {
-                                setSelectedTransfer(transfer)
-                                approveMutation.mutate(transfer.transfer_id)
-                              }}
-                              disabled={approveMutation.isPending}
-                            >
-                              <Check className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
-          )}
-
-          {/* Pagination */}
-          {pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between mt-4">
-              <p className="text-sm text-gray-500">
-                Page {pagination.page} of {pagination.totalPages}
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-                  disabled={page === pagination.totalPages}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
+        ) },
+      ]}
+      rows={transfers}
+      rowKey={(t) => t.transfer_id}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      errorText="Could not load transfers. Try again."
+      emptyTitle="No transfers found"
+      emptyHint={canManageTransfers ? 'Press a to request a transfer.' : undefined}
+      filtered={!!statusFilter}
+      onClearFilters={() => { setStatusFilter(''); setPage(1) }}
+      paging={{ page, totalPages: pagination.totalPages || 1, total: pagination.total, setPage }}
+      onOpen={viewTransferDetails}
+      actions={{ y: { run: askAccept, label: 'accept', when: (t) => t.can_approve && !approveMutation.isPending } }}
+      global={canManageTransfers ? { a: { run: openCreate, label: 'request transfer' } } : {}}
+      noun="transfers"
+    >
       {/* Create Transfer Modal */}
       <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
         <DialogContent className="sm:max-w-[550px]">
@@ -829,7 +687,7 @@ function StockTransfersPage() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </DataList>
   )
 }
 

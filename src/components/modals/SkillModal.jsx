@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { upsertInLists } from '@/lib/cacheSync'
 import { skillService } from '@/services/skill.service'
 import {
   Dialog,
@@ -26,9 +27,9 @@ function SkillModal({ open, onOpenChange, skill = null }) {
 
   const createMutation = useMutation({
     mutationFn: skillService.createSkill,
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Skill created')
-      queryClient.invalidateQueries({ queryKey: ['skills'] })
+      upsertInLists(queryClient, ['skills'], res.data, { fallback: { employee_count: 0, service_count: 0 } })
       onOpenChange(false)
     },
     onError: (error) => {
@@ -38,9 +39,9 @@ function SkillModal({ open, onOpenChange, skill = null }) {
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }) => skillService.updateSkill(id, data),
-    onSuccess: () => {
+    onSuccess: (res) => {
       toast.success('Skill updated')
-      queryClient.invalidateQueries({ queryKey: ['skills'] })
+      upsertInLists(queryClient, ['skills'], res.data)
       onOpenChange(false)
     },
     onError: (error) => {

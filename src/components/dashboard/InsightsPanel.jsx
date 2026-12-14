@@ -177,7 +177,7 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['dashboard-insights', range, branchId],
     queryFn: () => reportsService.getDashboardInsights({ ...range, ...(branchId ? { branch_id: branchId } : {}) }).then((r) => r.data),
-    refetchInterval: 60_000,
+    refetchInterval: 5 * 60_000,
     placeholderData: (prev) => prev,
   })
 

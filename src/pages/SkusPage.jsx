@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Plus, Pencil, Power, Loader2, Search } from 'lucide-react'
+import { Plus, Pencil, Power } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { usePaged } from '@/components/ui/pager'
+import { useFitRows } from '@/hooks/useFitRows'
+import { useDebounced } from '@/hooks/useDebounced'
+import { useCan } from '@/lib/permissions'
 import { skuService } from '@/services/sku.service'
 import SkuModal from '@/components/modals/SkuModal'
 import { confirmAction } from '@/lib/dialogs'
@@ -13,15 +16,21 @@ import Can from '@/components/auth/Can'
 
 export default function SkusPage() {
   const queryClient = useQueryClient()
-  const [search, setSearch] = useState('')
+  const can = useCan()
+  const canManage = can('skus.manage')
+  const [searchText, setSearchText] = useState('')
+  const search = useDebounced(searchText.trim())
   const [modalOpen, setModalOpen] = useState(false)
   const [editSku, setEditSku] = useState(null)
+  const fit = useFitRows()
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching, error } = useQuery({
     queryKey: ['skus', { q: search }],
     queryFn: () => skuService.getSkus({ q: search || undefined }),
+    placeholderData: (prev) => prev,
   })
   const skus = data?.data || []
+  const paged = usePaged(skus, fit.pageSize ?? 20) // the API returns every SKU; page them on screen
 
   const deactivateMutation = useMutation({
     mutationFn: (id) => skuService.deactivateSku(id),
@@ -40,116 +49,86 @@ export default function SkusPage() {
     onError: (err) => toast.error(err.response?.data?.error?.message || 'Failed'),
   })
 
+  const openAdd = () => { setEditSku(null); setModalOpen(true) }
+  const openEdit = (s) => { setEditSku(s); setModalOpen(true) }
+  const toggleActive = async (s) => {
+    if (s.is_active) {
+      if (await confirmAction(`Deactivate "${s.name}"?`)) deactivateMutation.mutate(s.id)
+    } else {
+      reactivateMutation.mutate(s.id)
+    }
+  }
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">SKUs</h1>
-          <p className="text-sm text-gray-500 mt-1 max-w-2xl">
-            An SKU groups product variants (e.g. "Loreal Shampoo" → 100ml, 250ml, 500ml). Each variant under it is a Product with its own barcode and price.
-          </p>
-        </div>
-        <Can permission="skus.manage"><Button onClick={() => { setEditSku(null); setModalOpen(true) }}>
-          <Plus className="h-4 w-4 mr-2" />
-          Add SKU
-        </Button></Can>
-      </div>
-
-      <Card>
-        <CardContent className="py-3 px-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input
-              placeholder="Search by name, code or brand..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+    <DataList
+      fit={fit}
+      title="SKUs"
+      subtitle={'An SKU groups product variants (e.g. "Loreal Shampoo": 100ml, 250ml, 500ml).'}
+      headerActions={
+        <Can permission="skus.manage">
+          <Button size="sm" onClick={openAdd}>
+            <Plus className="mr-1.5 h-4 w-4" />Add SKU<Kbd className="ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">a</Kbd>
+          </Button>
+        </Can>
+      }
+      search={{ value: searchText, onChange: setSearchText, placeholder: 'Search by name, code or brand...' }}
+      columns={[
+        { header: 'Name', className: 'font-medium', cell: (s) => s.name },
+        { header: 'Brand', className: 'text-gray-600', cell: (s) => s.brand || '—' },
+        { header: 'Code', className: 'font-mono text-xs text-gray-500', cell: (s) => s.code },
+        { header: 'Category', className: 'text-gray-600', cell: (s) => s.category?.name || '—' },
+        { header: 'Variants', className: 'text-center tabular-nums', cell: (s) => s.product_count },
+        {
+          header: 'Status', className: 'text-center', wrap: true,
+          cell: (s) => (
+            <span className={`inline-flex items-center rounded px-2 py-0.5 text-xs font-medium ${s.is_active ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-600'}`}>
+              {s.is_active ? 'Active' : 'Inactive'}
+            </span>
+          ),
+        },
+        {
+          header: '', className: 'w-[100px]', actions: true, wrap: true,
+          cell: (s) => (
+            <div className="flex gap-1">
+              {canManage && <Button size="sm" variant="ghost" aria-label={`Edit ${s.name}`} onClick={() => openEdit(s)}><Pencil className="h-3.5 w-3.5" /></Button>}
+              <Button
+                size="sm"
+                variant="ghost"
+                className={s.is_active ? 'text-red-600' : 'text-green-600'}
+                aria-label={`${s.is_active ? 'Deactivate' : 'Reactivate'} ${s.name}`}
+                onClick={() => toggleActive(s)}
+                disabled={deactivateMutation.isPending || reactivateMutation.isPending}
+              >
+                <Power className="h-3.5 w-3.5" />
+              </Button>
             </div>
-          ) : skus.length === 0 ? (
-            <p className="text-center text-gray-500 py-12">
-              {search ? 'No SKUs match your search.' : 'No SKUs yet. Add the first one to start grouping product variants.'}
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Brand</TableHead>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="text-center">Variants</TableHead>
-                  <TableHead className="text-center">Status</TableHead>
-                  <TableHead className="w-[100px]"></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {skus.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="font-medium">{s.name}</TableCell>
-                    <TableCell className="text-sm text-gray-600">{s.brand || '—'}</TableCell>
-                    <TableCell className="text-xs font-mono text-gray-500">{s.code}</TableCell>
-                    <TableCell className="text-sm text-gray-600">{s.category?.name || '—'}</TableCell>
-                    <TableCell className="text-center">{s.product_count}</TableCell>
-                    <TableCell className="text-center">
-                      {s.is_active ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-800">Active</span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-600">Inactive</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-1">
-                        <Can permission="skus.manage"><Button size="sm" variant="ghost" onClick={() => { setEditSku(s); setModalOpen(true) }}>
-                          <Pencil className="h-3 w-3" />
-                        </Button></Can>
-                        {s.is_active ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-red-600"
-                            onClick={async () => {
-                              if (await confirmAction(`Deactivate "${s.name}"?`)) deactivateMutation.mutate(s.id)
-                            }}
-                            disabled={deactivateMutation.isPending}
-                          >
-                            <Power className="h-3 w-3" />
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="text-green-600"
-                            onClick={() => reactivateMutation.mutate(s.id)}
-                            disabled={reactivateMutation.isPending}
-                          >
-                            <Power className="h-3 w-3" />
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
+          ),
+        },
+      ]}
+      rows={paged.pageItems}
+      rowKey={(s) => s.id}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      errorText="Could not load SKUs. Try again."
+      emptyTitle="No SKUs yet"
+      emptyHint="Add the first one to start grouping product variants."
+      filtered={!!search}
+      onClearFilters={() => setSearchText('')}
+      paging={{ page: paged.page, totalPages: paged.totalPages, total: paged.total, setPage: paged.setPage }}
+      onOpen={canManage ? openEdit : undefined}
+      actions={{
+        ...(canManage ? { e: { run: openEdit, label: 'edit' } } : {}),
+        x: { run: toggleActive, label: 'activate / deactivate' },
+      }}
+      global={canManage ? { a: { run: openAdd, label: 'add SKU' } } : {}}
+      noun="SKUs"
+    >
       <SkuModal
         open={modalOpen}
         onOpenChange={(open) => { setModalOpen(open); if (!open) setEditSku(null) }}
         sku={editSku}
       />
-    </div>
+    </DataList>
   )
 }

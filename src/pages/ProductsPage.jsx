@@ -1,25 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { productService } from '@/services/product.service'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Kbd } from '@/components/ui/kbd'
+import { DataList } from '@/components/ui/data-list'
+import { useFitRows } from '@/hooks/useFitRows'
+import { useDebounced } from '@/hooks/useDebounced'
 import { Badge } from '@/components/ui/badge'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { formatCurrency } from '@/lib/utils'
 import {
   Plus,
-  Search,
-  Package,
   Loader2,
   Edit,
   Trash2,
@@ -41,17 +35,23 @@ function ProductsPage() {
   const canManageProducts = can('products.manage')
   const canDelete = can('products.delete')
 
-  const [search, setSearch] = useState('')
+  const [searchText, setSearchText] = useState('')
+  const search = useDebounced(searchText.trim())
   const [page, setPage] = useState(1)
+  const fit = useFitRows()
+  const { pageSize } = fit
+  useEffect(() => { setPage(1) }, [search, pageSize])
   const [selectedIds, setSelectedIds] = useState(new Set())
   const [scanModalOpen, setScanModalOpen] = useState(false)
   const [scanBarcode, setScanBarcode] = useState('')
   const [scanResult, setScanResult] = useState(null)
   const [scanLoading, setScanLoading] = useState(false)
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['products', { page, search }],
-    queryFn: () => productService.getProducts({ page, limit: 20, search }),
+  const { data, isLoading, isFetching, error } = useQuery({
+    queryKey: ['products', { page, search, limit: pageSize }],
+    queryFn: () => productService.getProducts({ page, limit: pageSize, search }),
+    enabled: pageSize != null,
+    placeholderData: (prev) => prev,
   })
 
   const products = data?.data || []
@@ -91,204 +91,105 @@ function ProductsPage() {
     setTimeout(() => { printWindow.print(); printWindow.close() }, 300)
   }
 
+  const toggleSelected = (id) => setSelectedIds((prev) => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+  const askDelete = async (product) => {
+    if (await confirmAction('Are you sure you want to delete this product?')) deleteMutation.mutate(product.product_id)
+  }
+  const openEdit = (product) => navigate(`/products/${product.product_id}/edit`)
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Products</h1>
-          <p className="text-gray-500">Manage your product catalog</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setScanModalOpen(true)}>
-            <ScanLine className="h-4 w-4 mr-2" />
-            Scan
+    <DataList
+      fit={fit}
+      title="Products"
+      subtitle="Manage your product catalog."
+      headerActions={
+        <>
+          <Button size="sm" variant="outline" onClick={() => setScanModalOpen(true)}>
+            <ScanLine className="mr-1.5 h-4 w-4" />Scan<Kbd className="ml-2">s</Kbd>
           </Button>
           {selectedIds.size > 0 && (
-            <Button variant="outline" onClick={() => handlePrintBarcodes()}>
-              <Printer className="h-4 w-4 mr-2" />
-              Print Barcodes ({selectedIds.size})
+            <Button size="sm" variant="outline" onClick={handlePrintBarcodes}>
+              <Printer className="mr-1.5 h-4 w-4" />Print barcodes ({selectedIds.size})<Kbd className="ml-2">p</Kbd>
             </Button>
           )}
-          <Can permission="products.manage"><Button onClick={() => navigate('/products/new')}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Product
-          </Button></Can>
-        </div>
-      </div>
-
-      <Card>
-        <CardContent className="p-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input
-              placeholder="Search products..."
-              className="pl-10"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value)
-                setPage(1)
-              }}
+          <Can permission="products.manage">
+            <Button size="sm" onClick={() => navigate('/products/new')}>
+              <Plus className="mr-1.5 h-4 w-4" />Add product<Kbd className="ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">a</Kbd>
+            </Button>
+          </Can>
+        </>
+      }
+      search={{ value: searchText, onChange: setSearchText, placeholder: 'Search products...' }}
+      columns={[
+        {
+          header: (
+            <input
+              type="checkbox"
+              aria-label="Select all on this page"
+              checked={products.length > 0 && products.every((p) => selectedIds.has(p.product_id))}
+              onChange={(e) => setSelectedIds(e.target.checked ? new Set(products.map((p) => p.product_id)) : new Set())}
             />
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Package className="h-5 w-5" />
-            Product Catalog
-            <Badge variant="secondary" className="ml-2">
-              {pagination.total} products
-            </Badge>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="flex items-center justify-center py-10">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          ) : products.length === 0 ? (
-            <div className="text-center py-10 text-gray-500">
-              <p>No products found.</p>
-              <Can permission="products.manage"><Button className="mt-4" onClick={() => navigate('/products/new')}>
-                <Plus className="h-4 w-4 mr-2" />
-                Add your first product
-              </Button></Can>
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10">
-                    <input
-                      type="checkbox"
-                      checked={products.length > 0 && products.every((p) => selectedIds.has(p.product_id))}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedIds(new Set(products.map((p) => p.product_id)))
-                        } else {
-                          setSelectedIds(new Set())
-                        }
-                      }}
-                    />
-                  </TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Barcode</TableHead>
-                  <TableHead>Price</TableHead>
-                  <TableHead>Stock</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {products.map((product) => (
-                  <TableRow key={product.product_id}>
-                    <TableCell>
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(product.product_id)}
-                        onChange={(e) => {
-                          const next = new Set(selectedIds)
-                          if (e.target.checked) next.add(product.product_id)
-                          else next.delete(product.product_id)
-                          setSelectedIds(next)
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <div className="font-medium">{product.product_name}</div>
-                      {product.parent_sku?.name && (
-                        <div className="text-xs text-gray-500">{product.parent_sku.name}</div>
-                      )}
-                      <Badge variant={product.product_type === 'retail' ? 'default' : 'secondary'} className="mt-1 text-[10px]">
-                        {product.product_type}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-mono text-sm">
-                      {product.barcode || <span className="text-gray-400">—</span>}
-                    </TableCell>
-                    <TableCell>
-                      <div>{formatCurrency(product.selling_price || product.mrp)}</div>
-                      {product.cost_price && (
-                        <div className="text-xs text-gray-500">
-                          Cost: {formatCurrency(product.cost_price)}
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <span className={product.is_low_stock ? 'text-red-500 font-bold' : ''}>
-                          {product.total_stock}
-                        </span>
-                        {product.is_low_stock && (
-                          <AlertTriangle className="h-4 w-4 text-red-500" />
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={product.is_active ? 'success' : 'secondary'}>
-                        {product.is_active ? 'Active' : 'Inactive'}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {canManageProducts && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => navigate(`/products/${product.product_id}/edit`)}
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                      )}
-                      {canDelete && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={async () => {
-                            if (await confirmAction('Are you sure you want to delete this product?')) {
-                              deleteMutation.mutate(product.product_id)
-                            }
-                          }}
-                        >
-                          <Trash2 className="h-4 w-4 text-red-500" />
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-
-          {pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between mt-4">
-              <p className="text-sm text-gray-500">
-                Page {pagination.page} of {pagination.totalPages}
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-                  disabled={page === pagination.totalPages}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
+          ),
+          className: 'w-10', actions: true, wrap: true,
+          cell: (p) => (
+            <input type="checkbox" aria-label={`Select ${p.product_name}`} checked={selectedIds.has(p.product_id)} onChange={() => toggleSelected(p.product_id)} />
+          ),
+        },
+        {
+          header: 'Product', className: 'font-medium',
+          cell: (p) => (<>{p.product_name}{p.parent_sku?.name && <span className="ml-2 text-xs font-normal text-muted-foreground">{p.parent_sku.name}</span>}</>),
+        },
+        { header: 'Type', wrap: true, cell: (p) => <Badge variant={p.product_type === 'retail' ? 'default' : 'secondary'} className="text-[10px]">{p.product_type}</Badge> },
+        { header: 'Barcode', className: 'font-mono text-[13px]', cell: (p) => p.barcode || <span className="text-gray-400">—</span> },
+        { header: 'Price', className: 'text-right tabular-nums', cell: (p) => formatCurrency(p.selling_price || p.mrp) },
+        { header: 'Cost', className: 'text-right tabular-nums text-muted-foreground', cell: (p) => (p.cost_price ? formatCurrency(p.cost_price) : '—') },
+        {
+          header: 'Stock', className: 'text-right tabular-nums', wrap: true,
+          cell: (p) => (
+            <span className={`inline-flex items-center justify-end gap-1.5 ${p.is_low_stock ? 'font-bold text-red-600' : ''}`}>
+              {p.is_low_stock && <AlertTriangle className="h-4 w-4" />}{p.total_stock}
+            </span>
+          ),
+        },
+        { header: 'Status', wrap: true, cell: (p) => <Badge variant={p.is_active ? 'success' : 'secondary'}>{p.is_active ? 'Active' : 'Inactive'}</Badge> },
+        ...(canManageProducts || canDelete ? [{
+          header: 'Actions', className: 'text-right', actions: true, wrap: true,
+          cell: (p) => (
+            <>
+              {canManageProducts && <Button variant="ghost" size="sm" aria-label={`Edit ${p.product_name}`} onClick={() => openEdit(p)}><Edit className="h-4 w-4" /></Button>}
+              {canDelete && <Button variant="ghost" size="sm" aria-label={`Delete ${p.product_name}`} onClick={() => askDelete(p)}><Trash2 className="h-4 w-4 text-red-500" /></Button>}
+            </>
+          ),
+        }] : []),
+      ]}
+      rows={products}
+      rowKey={(p) => p.product_id}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      errorText="Could not load products. Try again."
+      emptyTitle="No products yet"
+      emptyHint={canManageProducts ? 'Press a to add your first product.' : undefined}
+      filtered={!!search}
+      onClearFilters={() => setSearchText('')}
+      paging={{ page, totalPages: pagination.totalPages, total: pagination.total, setPage }}
+      onOpen={canManageProducts ? openEdit : undefined}
+      actions={{
+        ' ': { run: (p) => toggleSelected(p.product_id), label: 'select' },
+        ...(canManageProducts ? { e: { run: openEdit, label: 'edit' } } : {}),
+        ...(canDelete ? { x: { run: askDelete, label: 'delete' } } : {}),
+      }}
+      global={{
+        s: { run: () => setScanModalOpen(true), label: 'scan' },
+        ...(selectedIds.size > 0 ? { p: { run: handlePrintBarcodes, label: 'print selected' } } : {}),
+        ...(canManageProducts ? { a: { run: () => navigate('/products/new'), label: 'add product' } } : {}),
+      }}
+      noun="products"
+    >
       <Dialog open={scanModalOpen} onOpenChange={(open) => { setScanModalOpen(open); if (!open) { setScanBarcode(''); setScanResult(null) } }}>
         <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
@@ -349,7 +250,7 @@ function ProductsPage() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </DataList>
   )
 }
 

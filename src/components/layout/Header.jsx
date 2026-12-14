@@ -33,6 +33,7 @@ import {
   TrendingUp,
   Receipt,
 } from 'lucide-react'
+import UpdateButton from './UpdateButton'
 import EmployeeRotationPanel from '@/components/billing/EmployeeRotationPanel'
 
 function usePageTitle() {
@@ -221,6 +222,8 @@ function Header({ onMenuClick }) {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+
+        <UpdateButton />
 
         {/* Notifications */}
         <DropdownMenu>
