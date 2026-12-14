@@ -565,7 +565,7 @@ export default function EmployeePayrollView() {
                     </div>
                   )}
                   {inc.daily_breakdown.length > 0 && (
-                    <div className="max-h-48 overflow-auto rounded-lg border">
+                    <div className="overflow-x-auto rounded-lg border">
                       <Table>
                         <TableHeader className="sticky top-0 bg-card"><TableRow>{['Day', 'Earned', 'Stars', 'Daily incentive', 'Star incentive'].map((h, i) => <TableHead key={h} className={`whitespace-nowrap text-xs uppercase ${i ? 'text-right' : ''}`}>{h}</TableHead>)}</TableRow></TableHeader>
                         <TableBody>
