@@ -133,8 +133,9 @@ export default function StaffIncentivesSection({
 
   const allRows = Array.isArray(data?.data) ? data.data : []
   const rows = useMemo(() => {
-    if (!employeeId) return allRows
-    return allRows.filter((r) => r.employee_id === employeeId)
+    const list = employeeId ? allRows.filter((r) => r.employee_id === employeeId) : allRows
+    // Highest payout first, so the people with an incentive are at the top; then by name.
+    return [...list].sort((a, b) => Number(b.total_incentive || 0) - Number(a.total_incentive || 0) || String(a.full_name).localeCompare(String(b.full_name)))
   }, [allRows, employeeId])
 
   useEffect(() => { setPage(1) }, [year, month, branchId, employeeId])
@@ -195,16 +196,43 @@ export default function StaffIncentivesSection({
   return (
     <Card id={id}>
       <CardHeader className="pb-3">
-        <div className="flex items-start justify-between flex-wrap gap-3">
-          <div>
-            <CardTitle className="text-base">{title}</CardTitle>
-            <p className="mt-1 inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-              {hasRange ? 'Showing ' : ''}{periodText}
-            </p>
-            {showOwnerActions && (
-              <CardDescription>{description ?? defaultDescription}</CardDescription>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle className="text-base">{title}</CardTitle>
+              <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">{periodText}</span>
+              {showOwnerActions && multiMonthNote && (
+                <span title={typeof multiMonthNote === 'string' ? multiMonthNote : undefined} aria-label="About these dates" className="cursor-help text-muted-foreground hover:text-foreground">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                </span>
+              )}
+            </div>
+            {showOwnerActions && !hasRange && (
+              <CardDescription className="mt-1">{description ?? defaultDescription}</CardDescription>
             )}
           </div>
+          {embedded && showOwnerActions && rows.length > 0 && (
+            <div className="flex shrink-0 items-center gap-3">
+              <p className="max-w-[260px] text-right text-xs leading-snug text-muted-foreground" title={canPayFromHere ? nextStep : undefined}>
+                {canPayFromHere
+                  ? (toPay.length ? <><span className="font-semibold text-foreground">{toPay.length} to pay</span> · {formatCurrency(toPayAmount)}</> : 'Everyone with an incentive is paid.')
+                  : `Paid per whole month: pick all of ${monthLabel(year, month)} in the dates to mark it as paid.`}
+              </p>
+              {canPayFromHere && (
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    if (await confirmAction(`Record ${formatCurrency(toPayAmount)} as paid in cash to ${toPay.length} employee(s) for ${monthLabel(year, month)}? This adds expense entries and cannot be undone here.`)) {
+                      disburseMutation.mutate()
+                    }
+                  }}
+                  disabled={toPay.length === 0 || disburseMutation.isPending}
+                >
+                  <Wallet className="mr-1 h-3 w-3" /> Mark as paid
+                </Button>
+              )}
+            </div>
+          )}
           {!embedded && (
             <div className="flex items-center gap-3 flex-wrap">
               <div>
@@ -244,51 +272,37 @@ export default function StaffIncentivesSection({
         </div>
       </CardHeader>
       <CardContent>
-        {showOwnerActions && multiMonthNote && (
-          <div className="text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded p-2 mb-3 flex items-start gap-2">
-            <AlertCircle className="h-3 w-3 mt-0.5 flex-shrink-0" />
-            {multiMonthNote}
-          </div>
-        )}
 
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 mb-4">
-          <div className="p-3 rounded border">
-            <div className="text-xs text-gray-500">Earnings</div>
-            <div className="text-lg font-semibold">{formatCurrency(totals.revenue)}</div>
+        <div className="mb-4 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(130px,1fr))]">
+          <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+            <div className="text-xs font-medium text-muted-foreground">Target bonus</div>
+            <div className="mt-0.5 whitespace-nowrap text-base font-semibold tabular-nums">{formatCurrency(totals.target)}</div>
           </div>
-          <div className="p-3 rounded border">
-            <div className="text-xs text-gray-500">Stars</div>
-            <div className="text-lg font-semibold">{Math.round(totals.stars)}</div>
+          <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+            <div className="text-xs font-medium text-muted-foreground">Star bonus</div>
+            <div className="mt-0.5 whitespace-nowrap text-base font-semibold tabular-nums">{formatCurrency(totals.monthlyStar)}</div>
           </div>
-          <div className="p-3 rounded border">
-            <div className="text-xs text-gray-500">Target bonus</div>
-            <div className="text-lg font-semibold">{formatCurrency(totals.target)}</div>
+          <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+            <div className="text-xs font-medium text-muted-foreground">Daily bonus</div>
+            <div className="mt-0.5 whitespace-nowrap text-base font-semibold tabular-nums">{formatCurrency(totals.daily)}</div>
           </div>
-          <div className="p-3 rounded border">
-            <div className="text-xs text-gray-500">Star bonus</div>
-            <div className="text-lg font-semibold">{formatCurrency(totals.monthlyStar)}</div>
-          </div>
-          <div className="p-3 rounded border">
-            <div className="text-xs text-gray-500">Daily bonus</div>
-            <div className="text-lg font-semibold">{formatCurrency(totals.daily)}</div>
-          </div>
-          <div className="p-3 rounded border">
-            <div className="text-xs text-gray-500">Punctuality</div>
-            <div className="text-lg font-semibold">{formatCurrency(totals.punctuality)}</div>
+          <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+            <div className="text-xs font-medium text-muted-foreground">Punctuality</div>
+            <div className="mt-0.5 whitespace-nowrap text-base font-semibold tabular-nums">{formatCurrency(totals.punctuality)}</div>
           </div>
           {totals.female > 0 && (
-            <div className="p-3 rounded border">
-              <div className="text-xs text-gray-500">Female add-ons</div>
-              <div className="text-lg font-semibold">{formatCurrency(totals.female)}</div>
+            <div className="rounded-lg border bg-muted/20 px-3 py-2.5">
+              <div className="text-xs font-medium text-muted-foreground">Female add-ons</div>
+              <div className="mt-0.5 whitespace-nowrap text-base font-semibold tabular-nums">{formatCurrency(totals.female)}</div>
             </div>
           )}
-          <div className="p-3 rounded border bg-primary/5 border-primary/20">
-            <div className="text-xs text-gray-500">Total payout</div>
-            <div className="text-lg font-bold text-primary">{formatCurrency(totals.total)}</div>
+          <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2.5">
+            <div className="text-xs font-medium text-muted-foreground">Total payout</div>
+            <div className="mt-0.5 whitespace-nowrap text-base font-bold tabular-nums text-primary">{formatCurrency(totals.total)}</div>
           </div>
         </div>
 
-        {showOwnerActions && rows.length > 0 && (
+        {!embedded && showOwnerActions && rows.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-gray-50 p-3">
             <p className="text-sm text-gray-700">{canPayFromHere ? nextStep : `Incentives are paid per whole month. To mark ${monthLabel(year, month)} as paid, pick the full month in the dates.`}</p>
             <div className="flex flex-wrap items-center gap-2">
@@ -318,14 +332,12 @@ export default function StaffIncentivesSection({
               : 'No employees with base salary configured. Set a base salary on the staff form to include an employee in incentive computation.'}
           </div>
         ) : (
-          <div className="border rounded">
-            <Table>
+          <div className="overflow-hidden rounded-lg border">
+            <Table className="[&_th]:text-[11px] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-muted-foreground [&_thead]:bg-muted/50">
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-8"></TableHead>
                   <TableHead>Employee</TableHead>
-                  <TableHead className="text-right">Salary</TableHead>
-                  <TableHead className="text-right">Target</TableHead>
                   <TableHead className="text-right">Earnings</TableHead>
                   <TableHead className="text-right">Stars</TableHead>
                   <TableHead>Status</TableHead>
@@ -343,7 +355,7 @@ export default function StaffIncentivesSection({
                   return (
                     <Fragment key={r.employee_id}>
                       <TableRow
-                        className="cursor-pointer hover:bg-gray-50"
+                        className={`cursor-pointer hover:bg-muted/40 ${Number(r.total_incentive || 0) > 0 ? '' : 'text-muted-foreground'}`}
                         onClick={() =>
                           setExpanded((s) => ({ ...s, [r.employee_id]: !s[r.employee_id] }))
                         }
@@ -351,36 +363,36 @@ export default function StaffIncentivesSection({
                         <TableCell>
                           {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                         </TableCell>
-                        <TableCell className="font-medium">
-                          {r.full_name}
-                          <div className="text-xs text-gray-500">{r.branch_name}</div>
+                        <TableCell className="max-w-[240px]">
+                          <div className="font-medium text-foreground">{r.full_name}</div>
+                          <div className="truncate text-xs text-muted-foreground" title={r.branch_name || undefined}>{r.branch_name}</div>
                         </TableCell>
-                        <TableCell className="text-right">{formatCurrency(r.base_salary)}</TableCell>
-                        <TableCell className="text-right">{formatCurrency(r.target_amount ?? r.p1_threshold)}</TableCell>
-                        <TableCell className="text-right">{formatCurrency(r.service_revenue)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatCurrency(r.service_revenue)}</TableCell>
                         <TableCell className="text-right">{Math.round(Number(r.total_stars || 0))}</TableCell>
                         <TableCell>
-                          <span className={`inline-block px-2 py-0.5 text-xs rounded ${lab.tone}`}>
+                          <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${lab.tone}`}>
                             {lab.text}
                           </span>
                         </TableCell>
-                        <TableCell className="text-right">{formatCurrency(r.monthly_amount)}</TableCell>
-                        <TableCell className="text-right">{formatCurrency(attendanceBonus)}</TableCell>
-                        <TableCell className="text-right font-semibold">
+                        <TableCell className="text-right tabular-nums">{formatCurrency(r.monthly_amount)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatCurrency(attendanceBonus)}</TableCell>
+                        <TableCell className={`text-right font-semibold tabular-nums ${Number(r.total_incentive || 0) > 0 ? 'text-foreground' : ''}`}>
                           {formatCurrency(r.total_incentive)}
                         </TableCell>
                         <TableCell>
                           {r.disbursed_at ? (
-                            <Badge variant="default">Paid</Badge>
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Paid</span>
+                          ) : Number(r.total_incentive || 0) > 0 ? (
+                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">To pay</span>
                           ) : (
-                            <Badge variant="outline">To pay</Badge>
+                            <span className="text-xs text-muted-foreground">Nothing due</span>
                           )}
                         </TableCell>
                       </TableRow>
 
                       {open && (
                         <TableRow>
-                          <TableCell colSpan={11} className="bg-gray-50">
+                          <TableCell colSpan={9} className="bg-gray-50">
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 py-3 px-2">
                               <div>
                                 <div className="text-sm font-semibold mb-2">Target &amp; stars <span className="font-normal text-gray-500">· {periodText}</span></div>
@@ -389,6 +401,9 @@ export default function StaffIncentivesSection({
                                     Stars earned {periodWord}:{' '}
                                     <strong>{Math.round(Number(r.total_stars || 0))}</strong>
                                     {' '}({r.service_count || 0} service{(r.service_count || 0) === 1 ? '' : 's'})
+                                  </li>
+                                  <li>
+                                    Salary: <strong>{formatCurrency(r.base_salary)}</strong>
                                   </li>
                                   <li>
                                     Monthly target: <strong>{formatCurrency(r.target_amount ?? r.p1_threshold)}</strong>

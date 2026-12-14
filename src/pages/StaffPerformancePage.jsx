@@ -26,7 +26,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { formatCurrency } from '@/lib/utils'
-import { TrendingUp, Calendar, Loader2, Star, Pencil, Check, X, Users, IndianRupee, Target, Clock, ChevronLeft, ChevronRight, ChevronDown, Download, ShoppingBag } from 'lucide-react'
+import { TrendingUp, Calendar, Loader2, Star, Pencil, Check, X, Users, IndianRupee, Target, Clock, ChevronLeft, ChevronRight, ChevronDown, Download, ShoppingBag, Scissors, Wallet } from 'lucide-react'
 import { MultiBarChart } from '@/components/charts'
 import { BranchColorDot } from '@/components/ui/branch-color-dot'
 import { toast } from 'sonner'
@@ -39,6 +39,25 @@ import { rangeFor } from '@/components/reports/reportRange'
 function getDefaultDateRange() {
   const { from, to } = rangeFor('month') // this month so far, India calendar days
   return { start_date: from, end_date: to }
+}
+
+
+/** One figure card, the same everywhere on this page: icon, label, value and an optional line under it. */
+function Kpi({ icon: Icon, label, value, hint, tone = '', iconTone = 'text-primary', onClick, action, children }) {
+  const body = (
+    <CardContent className="p-4">
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5">{Icon && <Icon className={`h-3.5 w-3.5 shrink-0 ${iconTone}`} />}<span className="truncate">{label}</span></span>
+        {action}
+      </div>
+      {value != null && <div className={`mt-1 whitespace-nowrap text-lg font-bold tabular-nums 2xl:text-xl ${tone}`}>{value}</div>}
+      {hint && <div className="mt-0.5 text-xs leading-snug text-muted-foreground">{hint}</div>}
+      {children}
+    </CardContent>
+  )
+  return onClick
+    ? <Card role="button" tabIndex={0} onClick={onClick} onKeyDown={(e) => { if (e.key === 'Enter') onClick() }} className="cursor-pointer transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{body}</Card>
+    : <Card>{body}</Card>
 }
 
 function StaffPerformancePage() {
@@ -396,12 +415,6 @@ function StaffPerformancePage() {
       </span>
     )
   }
-  // Picking a month here sets the page to that whole month, so every figure on the screen agrees.
-  const pickIncentiveMonth = (year, month) => {
-    const mm = String(month).padStart(2, '0')
-    const last = new Date(Date.UTC(year, month, 0)).getUTCDate()
-    update({ mode: 'range', startDate: `${year}-${mm}-01`, endDate: `${year}-${mm}-${String(last).padStart(2, '0')}` })
-  }
   const stepEmployee = (d) => {
     if (!employees.length) return
     const i = employees.findIndex((e) => e.employee_id === activeEmployeeId)
@@ -464,7 +477,7 @@ function StaffPerformancePage() {
       <div>
         <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1">
-              <Label className="text-xs">Period</Label>
+              <Label className="block text-xs">Period</Label>
               <div role="radiogroup" aria-label="Period" className="inline-flex h-9 rounded-md border border-input bg-muted/50 p-0.5">
                 {[['range', 'Date range'], ['single', 'Single date']].map(([val, label]) => (
                   <button
@@ -485,7 +498,7 @@ function StaffPerformancePage() {
             {filterMode === 'range' && (
               <>
                 <div>
-                  <Label className="mb-2 block text-xs">From</Label>
+                  <Label className="mb-1 block text-xs">From</Label>
                   <input
                     type="date"
                     className="h-9 px-3 border rounded-md border-input text-sm bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -494,7 +507,7 @@ function StaffPerformancePage() {
                   />
                 </div>
                 <div>
-                  <Label className="mb-2 block text-xs">To</Label>
+                  <Label className="mb-1 block text-xs">To</Label>
                   <input
                     type="date"
                     className="h-9 px-3 border rounded-md border-input text-sm bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -506,7 +519,7 @@ function StaffPerformancePage() {
             )}
             {filterMode === 'single' && (
               <div>
-                <Label className="mb-2 block text-xs">Date</Label>
+                <Label className="mb-1 block text-xs">Date</Label>
                 <input
                   type="date"
                   className="h-9 px-3 border rounded-md border-input text-sm bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -517,7 +530,7 @@ function StaffPerformancePage() {
             )}
             {isOwner && (
               <div>
-                <Label className="mb-2 block text-xs">Branch</Label>
+                <Label className="mb-1 block text-xs">Branch</Label>
                 <SelectField
                   className="h-9 px-3 border rounded-md border-input min-w-[180px] text-sm"
                   value={selectedBranch}
@@ -533,7 +546,7 @@ function StaffPerformancePage() {
               </div>
             )}
             <div>
-              <Label className="mb-2 block text-xs">Employee</Label>
+              <Label className="mb-1 block text-xs">Employee</Label>
               <div className="flex items-center gap-1">
                 <Button type="button" variant="outline" size="icon" className="h-9 w-9" aria-label="Previous employee" disabled={!activeEmployeeId} onClick={() => stepEmployee(-1)}><ChevronLeft className="h-4 w-4" /></Button>
                 <SelectField
@@ -562,7 +575,7 @@ function StaffPerformancePage() {
             <>
               {totals && (
                 <div
-                  className={`grid grid-cols-2 gap-4 ${
+                  className={`grid grid-cols-2 gap-3 ${
                     !canSeeFinancials
                       ? 'md:grid-cols-2'
                       : showServiceEarningsCard
@@ -570,59 +583,32 @@ function StaffPerformancePage() {
                         : 'md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5'
                   }`}
                 >
-                  <Card>
-                    <CardContent className="pt-5 pb-4 text-center">
-                      <div className="text-xs text-muted-foreground mb-1">Total Services</div>
-                      <div className="text-2xl font-bold tabular-nums">{totals.services}</div>
-                    </CardContent>
-                  </Card>
-                  <Card>
-                    <CardContent className="pt-5 pb-4 text-center">
-                      <div className="text-xs text-muted-foreground mb-1">Total Stars</div>
-                      <div className="text-2xl font-bold flex items-center justify-center gap-1">
-                        <Star className="h-5 w-5 text-yellow-500 fill-yellow-500" />
-                        {Math.round(totals.stars * 100) / 100}
-                      </div>
-                    </CardContent>
-                  </Card>
+                  <Kpi icon={Scissors} label="Total services" value={totals.services} />
+                  <Kpi icon={Star} iconTone="text-amber-500" label="Total stars" value={Math.round(totals.stars * 100) / 100} />
                   {canSeeFinancials && showServiceEarningsCard && (
-                    <Card>
-                      <CardContent className="pt-5 pb-4 text-center">
-                        <div className="text-xs text-muted-foreground mb-1">Service Earnings</div>
-                        <div className="text-2xl font-bold">{formatCurrency(totals.earnings)}</div>
-                      </CardContent>
-                    </Card>
+                    <Kpi icon={Wallet} label="Service earnings" value={formatCurrency(totals.earnings)} />
                   )}
                   {canSeeFinancials && (
                     <>
-                      <Card>
-                        <CardContent className="pt-5 pb-4 text-center">
-                          <div className="text-xs text-muted-foreground mb-1">Product Sales</div>
-                          <div className="text-2xl font-bold">{formatCurrency(totals.productSales)}</div>
-                        </CardContent>
-                      </Card>
-                      <Card
-                        className="cursor-pointer hover:ring-2 hover:ring-green-200 transition-all"
+                      <Kpi icon={ShoppingBag} iconTone="text-slate-500" label="Product sales" value={formatCurrency(totals.productSales)} />
+                      <Kpi
+                        icon={IndianRupee}
+                        iconTone="text-green-600"
+                        tone="text-green-700"
+                        label="Product incentives"
+                        value={formatCurrency(totals.productIncentives || incentiveSummary.total_incentive || 0)}
+                        hint="View details →"
                         onClick={() => setOverviewTab('product')}
-                      >
-                        <CardContent className="pt-5 pb-4 text-center">
-                          <div className="text-xs text-muted-foreground mb-1">Product Incentives</div>
-                          <div className="text-2xl font-bold text-green-600">{formatCurrency(totals.productIncentives || incentiveSummary.total_incentive || 0)}</div>
-                        </CardContent>
-                      </Card>
+                      />
                       {user?.role !== 'manager' && (
-                      <Card
-                        className="cursor-pointer hover:ring-2 hover:ring-primary/30 transition-all"
-                        onClick={() => isOwner && setOverviewTab('staff')}
-                      >
-                        <CardContent className="pt-5 pb-4 text-center">
-                          <div className="text-xs text-muted-foreground mb-1">Staff Incentives</div>
-                          <div className="text-2xl font-bold text-primary">{formatCurrency(totals.staffIncentives || staffIncentiveTotal || 0)}</div>
-                          {effectiveStart && effectiveEnd && (
-                            <div className="text-xs text-muted-foreground mt-0.5">{rangeLabel(effectiveStart, effectiveEnd)}</div>
-                          )}
-                        </CardContent>
-                      </Card>
+                        <Kpi
+                          icon={Target}
+                          tone="text-primary"
+                          label="Staff incentives"
+                          value={formatCurrency(totals.staffIncentives || staffIncentiveTotal || 0)}
+                          hint={effectiveStart && effectiveEnd ? rangeLabel(effectiveStart, effectiveEnd) : undefined}
+                          onClick={isOwner ? () => setOverviewTab('staff') : undefined}
+                        />
                       )}
                     </>
                   )}
@@ -634,15 +620,17 @@ function StaffPerformancePage() {
 
           {/* Overview tabs: one panel at a time */}
           {!activeEmployee && employees.length > 0 && (
-            <div role="tablist" aria-label="Overview" className="flex flex-wrap items-center gap-1 border-b">
-              {overviewTabs().map(([k, label], i) => (
-                <button key={k} type="button" role="tab" aria-selected={overviewTab === k} onClick={() => setOverviewTab(k)}
-                  className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium ${overviewTab === k ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}>
-                  <Kbd>{i + 1}</Kbd>{label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-3">
+              <div role="tablist" aria-label="Overview" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
+                {overviewTabs().map(([k, label], i) => (
+                  <button key={k} type="button" role="tab" aria-selected={overviewTab === k} onClick={() => setOverviewTab(k)}
+                    className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${overviewTab === k ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+                    {label}<Kbd>{i + 1}</Kbd>
+                  </button>
+                ))}
+              </div>
               {overviewTab === 'matrix' && (
-                <div className="ml-auto flex items-center gap-3 pb-1">
+                <div className="ml-auto flex items-center gap-3">
                   <span className="hidden text-xs text-muted-foreground md:inline">Click a row to open its bill</span>
                   {canSeeFinancials && (
                     <Button size="sm" onClick={handleDownloadServicesByTimeCsv}><Download className="mr-2 h-4 w-4" />Download full CSV</Button>
@@ -847,66 +835,54 @@ function StaffPerformancePage() {
             <>
               {/* Summary cards */}
               <div className={`grid grid-cols-2 gap-3 ${canSeeFinancials ? 'lg:grid-cols-4' : 'lg:grid-cols-2'}`}>
-                <Card>
-                  <CardContent className="p-4">
-                    <div className="text-xs text-muted-foreground">Services</div>
-                    <div className="mt-1 text-2xl font-bold tabular-nums">{activeEmployee.services_completed}</div>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="p-4">
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
-                      <span>Stars</span>
-                      {!editingGoal ? (
-                        <button type="button" onClick={() => handleStartGoalEdit(activeEmployee)} className="font-medium text-primary hover:underline">
-                          Goal {activeEmployee.monthly_star_goal} · Edit
-                        </button>
-                      ) : (
-                        <span className="flex items-center gap-1">
-                          <Input type="number" min="0" value={goalValue} onChange={(e) => setGoalValue(e.target.value)} className="h-6 w-20 px-2 text-xs" />
-                          <button type="button" onClick={handleSaveGoal} aria-label="Save goal" className="text-green-600 hover:text-green-700"><Check className="h-3.5 w-3.5" /></button>
-                          <button type="button" onClick={() => setEditingGoal(false)} aria-label="Cancel" className="text-red-500 hover:text-red-600"><X className="h-3.5 w-3.5" /></button>
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-1 flex items-baseline gap-2">
-                      <span className="text-2xl font-bold tabular-nums">{activeEmployee.star_points}</span>
-                      <span className="text-sm font-semibold text-amber-700">
-                        {activeEmployee.monthly_star_goal > 0 ? Math.round((activeEmployee.star_points / activeEmployee.monthly_star_goal) * 100) : 0}% of goal
-                      </span>
-                    </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-amber-100">
-                      <div className="h-full rounded-full bg-amber-600 transition-all" style={{ width: `${Math.min(100, activeEmployee.monthly_star_goal > 0 ? (activeEmployee.star_points / activeEmployee.monthly_star_goal) * 100 : 0)}%` }} />
-                    </div>
-                    <div className="mt-1.5 text-xs text-muted-foreground">{activeEmployee.daily_avg_stars} a day on average</div>
-                  </CardContent>
-                </Card>
+                <Kpi icon={Scissors} label="Services" value={activeEmployee.services_completed} hint={`${effectiveStart}${effectiveStart !== effectiveEnd ? ` to ${effectiveEnd}` : ''}`} />
+                <Kpi
+                  icon={Star}
+                  iconTone="text-amber-500"
+                  label="Stars"
+                  action={!editingGoal ? (
+                    <button type="button" onClick={() => handleStartGoalEdit(activeEmployee)} className="font-medium text-primary hover:underline">
+                      Goal {activeEmployee.monthly_star_goal} · Edit
+                    </button>
+                  ) : (
+                    <span className="flex items-center gap-1">
+                      <Input type="number" min="0" value={goalValue} onChange={(e) => setGoalValue(e.target.value)} className="h-6 w-20 px-2 text-xs" />
+                      <button type="button" onClick={handleSaveGoal} aria-label="Save goal" className="text-green-600 hover:text-green-700"><Check className="h-3.5 w-3.5" /></button>
+                      <button type="button" onClick={() => setEditingGoal(false)} aria-label="Cancel" className="text-red-500 hover:text-red-600"><X className="h-3.5 w-3.5" /></button>
+                    </span>
+                  )}
+                >
+                  <div className="mt-0.5 flex items-baseline gap-2">
+                    <span className="text-xl font-bold tabular-nums">{activeEmployee.star_points}</span>
+                    <span className="text-xs font-semibold text-amber-700">
+                      {activeEmployee.monthly_star_goal > 0 ? Math.round((activeEmployee.star_points / activeEmployee.monthly_star_goal) * 100) : 0}% of goal
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-amber-100">
+                    <div className="h-full rounded-full bg-amber-500 transition-all" style={{ width: `${Math.min(100, activeEmployee.monthly_star_goal > 0 ? (activeEmployee.star_points / activeEmployee.monthly_star_goal) * 100 : 0)}%` }} />
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">{activeEmployee.daily_avg_stars} a day on average</div>
+                </Kpi>
                 {canSeeFinancials && showServiceEarningsCard && (
-                  <Card>
-                    <CardContent className="p-4">
-                      <div className="text-xs text-muted-foreground">Service earnings</div>
-                      <div className="mt-1 text-2xl font-bold tabular-nums">{formatCurrency(activeEmployee.revenue_generated - (activeEmployee.product_incentives || 0))}</div>
-                    </CardContent>
-                  </Card>
+                  <Kpi icon={Wallet} label="Service earnings" value={formatCurrency(activeEmployee.revenue_generated - (activeEmployee.product_incentives || 0))} />
                 )}
                 {canSeeFinancials && (
-                  <Card className="cursor-pointer transition-shadow hover:shadow-md" onClick={() => setDetailTab('incentives')}>
-                    <CardContent className="p-4">
-                      <div className="text-xs text-muted-foreground">Products</div>
-                      <div className="mt-1 text-2xl font-bold tabular-nums">{formatCurrency(activeEmployee.product_sales || 0)}</div>
-                      <div className="mt-1.5 text-xs text-muted-foreground">
-                        {formatCurrency(activeEmployee.product_incentives || incentiveSummary.total_incentive || 0)} incentive · {incentiveSummary.record_count || 0} bills <span className="text-primary">→</span>
-                      </div>
-                    </CardContent>
-                  </Card>
+                  <Kpi
+                    icon={ShoppingBag}
+                    iconTone="text-green-600"
+                    label="Products"
+                    value={formatCurrency(activeEmployee.product_sales || 0)}
+                    hint={`${formatCurrency(activeEmployee.product_incentives || incentiveSummary.total_incentive || 0)} incentive · see incentives →`}
+                    onClick={() => setDetailTab('incentives')}
+                  />
                 )}
               </div>
 
               {hasIncentives && (
-                <div role="tablist" aria-label="Employee detail" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
+                <div role="tablist" aria-label="Employee detail" className="inline-flex self-start rounded-lg border bg-muted/40 p-0.5">
                   {[['services', 'Services', '1'], ['incentives', 'Incentives', '2']].map(([k, label, key]) => (
                     <button key={k} type="button" role="tab" aria-selected={detailTab === k} onClick={() => setDetailTab(k)}
-                      className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium ${detailTab === k ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
+                      className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${detailTab === k ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>
                       {label}<Kbd>{key}</Kbd>
                     </button>
                   ))}
@@ -923,9 +899,9 @@ function StaffPerformancePage() {
                     {activeEmployee.employee_name} &bull; {effectiveStart}{effectiveStart !== effectiveEnd ? ` to ${effectiveEnd}` : ''}
                   </CardDescription>
                   {!isSingleDay && (
-                    <div role="group" aria-label="How services are shown" className="mt-2 inline-flex rounded-md border p-0.5 text-xs">
+                    <div role="group" aria-label="How services are shown" className="mt-2 inline-flex w-fit rounded-lg border bg-muted/40 p-0.5 text-xs">
                       {[['list', 'One by one'], ['chips', 'Compact']].map(([v, label]) => (
-                        <button key={v} type="button" aria-pressed={dailyView === v} onClick={() => pickView(v)} className={`rounded px-2.5 py-1 ${dailyView === v ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`}>{label}</button>
+                        <button key={v} type="button" aria-pressed={dailyView === v} onClick={() => pickView(v)} className={`rounded-md px-2.5 py-1 font-medium transition-colors ${dailyView === v ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
                       ))}
                     </div>
                   )}
@@ -1060,8 +1036,8 @@ function StaffPerformancePage() {
                                   return (
                                   <Badge
                                     key={i}
-                                    variant={isProduct ? 'outline' : s.contribution_type === 'full' ? 'default' : 'secondary'}
-                                    className={`text-xs cursor-pointer hover:ring-2 hover:ring-primary/50 ${isProduct ? 'border-green-300 text-green-700 bg-green-50' : ''}`}
+                                    variant="outline"
+                                    className={`cursor-pointer text-xs font-medium hover:ring-2 hover:ring-primary/30 ${isProduct ? 'border-green-200 bg-green-50 text-green-700' : s.contribution_type === 'full' ? 'border-primary/15 bg-primary/5 text-primary' : 'border-slate-200 bg-slate-50 text-slate-600'}`}
                                     title={[s.bill_number && `Bill: ${s.bill_number}`, s.book_number && `Book: ${s.book_number}`].filter(Boolean).join(' · ') || undefined}
                                     onClick={(e) => {
                                       e.stopPropagation()
@@ -1180,15 +1156,15 @@ function StaffPerformancePage() {
                           {canSeeFinancials && (
                             <>
                               <TableCell className="text-right">
-                                {e.product_sales ? formatCurrency(e.product_sales) : '—'}
+                                {e.product_sales ? formatCurrency(e.product_sales) : <span className="text-muted-foreground/60">—</span>}
                               </TableCell>
                               <TableCell className="text-right font-medium text-green-600">
-                                {e.product_incentives ? formatCurrency(e.product_incentives) : '—'}
+                                {e.product_incentives ? formatCurrency(e.product_incentives) : <span className="text-muted-foreground/60">—</span>}
                               </TableCell>
                               <TableCell className="text-right font-medium text-primary">
                                 {staffIncentiveByEmployee.has(e.employee_id)
                                   ? formatCurrency(staffIncentiveByEmployee.get(e.employee_id).total_incentive)
-                                  : '—'}
+                                  : <span className="text-muted-foreground/60">—</span>}
                               </TableCell>
                             </>
                           )}
@@ -1217,112 +1193,126 @@ function StaffPerformancePage() {
             </Card>
           )}
 
-          {/* Product Incentive Report (owners only) */}
-          {canSeeFinancials && activeEmployee && detailTab === 'incentives' && (
-            <Card className="flex min-h-0 flex-1 overflow-hidden">
-              <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex items-end justify-between gap-3 border-b px-4 py-3">
-                  <div>
-                    <h2 className="text-base font-semibold">Product incentives</h2>
-                    <p className="text-xs text-muted-foreground">{incentiveSummary.record_count || 0} bills · {formatCurrency(incentiveSummary.total_sales || 0)} of products sold</p>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-xs text-muted-foreground">Total incentive</div>
-                    <div className="text-xl font-bold tabular-nums text-green-700">{formatCurrency(incentiveSummary.total_incentive || 0)}</div>
-                  </div>
-                </div>
-                <div className="min-h-0 flex-1 overflow-auto">
-                  {incentiveLoading ? (
-                    <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-                  ) : (incentiveByEmployee[0]?.records || []).length === 0 ? (
-                    <p className="py-10 text-center text-sm text-muted-foreground">No product incentives in this period</p>
-                  ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Bill #</TableHead><TableHead>Date</TableHead><TableHead>Product</TableHead>
-                          <TableHead className="text-right">Sale</TableHead><TableHead className="text-right">%</TableHead><TableHead className="text-right">Incentive</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {incentiveByEmployee[0].records.map((r) => (
-                          <TableRow key={r.incentive_id}>
-                            <TableCell className="text-sm">{r.bill_number}</TableCell>
-                            <TableCell className="text-sm">{r.bill_date ? new Date(r.bill_date).toLocaleDateString('en-IN', { timeZone: 'UTC', day: '2-digit', month: 'short' }) : '—'}</TableCell>
-                            <TableCell>{r.product_name}</TableCell>
-                            <TableCell className="text-right tabular-nums">{formatCurrency(r.sale_amount)}</TableCell>
-                            <TableCell className="text-right tabular-nums text-muted-foreground">{r.percentage}%</TableCell>
-                            <TableCell className="text-right font-medium tabular-nums text-green-700">{formatCurrency(r.incentive_amount)}</TableCell>
-                          </TableRow>
-                        ))}
-                        <TableRow className="border-t-2 bg-muted/40 font-semibold">
-                          <TableCell>Total</TableCell><TableCell /><TableCell />
-                          <TableCell className="text-right tabular-nums">{formatCurrency(incentiveSummary.total_sales || 0)}</TableCell><TableCell />
-                          <TableCell className="text-right tabular-nums text-green-700">{formatCurrency(incentiveSummary.total_incentive || 0)}</TableCell>
-                        </TableRow>
-                      </TableBody>
-                    </Table>
-                  )}
-                </div>
+          {/* Incentives of the selected employee: staff incentive on the left, product incentives on the right. */}
+          {canSeeFinancials && activeEmployee && detailTab === 'incentives' && (() => {
+            const r = isOwner && staffIncentivePeriod ? staffIncentiveByEmployee.get(activeEmployeeId) : null
+            const records = incentiveByEmployee[0]?.records || []
+            const billCount = new Set(records.map((x) => x.bill_number)).size
+            const selectCls = 'h-9 rounded-md border bg-background px-2 text-sm'
+            const line = (label, v) => (
+              <div className="flex items-center justify-between px-3 py-2 text-sm">
+                <span className={v ? '' : 'text-muted-foreground'}>{label}</span>
+                <span className={`tabular-nums ${v ? 'font-medium' : 'text-muted-foreground'}`}>{formatCurrency(v)}</span>
               </div>
-              {isOwner && staffIncentivePeriod && (() => {
-                const r = staffIncentiveByEmployee.get(activeEmployeeId)
-                const line = (label, v) => (<div className="flex items-center justify-between border-b px-3 py-2 text-sm last:border-b-0"><span>{label}</span><span className="tabular-nums">{formatCurrency(v)}</span></div>)
-                return (
-                  <aside className="hidden w-[340px] shrink-0 overflow-auto border-l p-4 lg:block" aria-label="Staff incentive">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-base font-semibold">Staff incentive</h2>
-                      <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">Owner only</span>
+            )
+            const stat = (label, value, tone = '') => (
+              <div className="rounded-lg border bg-muted/30 px-3 py-2">
+                <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</div>
+                <div className={`mt-0.5 text-lg font-semibold tabular-nums ${tone}`}>{value}</div>
+              </div>
+            )
+            return (
+              <div className="grid min-h-0 flex-1 gap-4 md:grid-cols-2">
+                {isOwner && staffIncentivePeriod && (
+                  <Card className="flex min-h-0 min-w-0 flex-col overflow-hidden" aria-label="Staff incentive">
+                    <div className="border-b px-4 py-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="flex items-center gap-2 text-base font-semibold"><Target className="h-4 w-4 text-primary" />Staff incentive</h2>
+                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">Owner only</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">{rangeLabel(effectiveStart, effectiveEnd)} · follows the dates above</p>
+                      <div className="mt-2 text-2xl font-bold tabular-nums text-primary">{formatCurrency(Number(r?.total_incentive || 0))}</div>
+                      <div className="text-xs text-muted-foreground">Total payout</div>
                     </div>
+                    <div className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
+                      {!r ? (
+                        <div className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">No staff incentive for this period.</div>
+                      ) : (
+                        <>
+                          <div className="grid grid-cols-2 gap-2">
+                            {stat('Earnings', formatCurrency(Number(r.service_revenue || 0)))}
+                            {stat('Stars', `${Math.round(Number(r.total_stars || 0))} ★`, 'text-amber-700')}
+                          </div>
+                          <div className="divide-y overflow-hidden rounded-lg border">
+                            {line('Target bonus', Number(r.target_incentive || 0))}
+                            {line('Star bonus', Number(r.monthly_star_incentive || 0))}
+                            {line('Daily bonus', Number(r.daily_incentive || 0) + Number(r.daily_star_incentive || 0))}
+                            {line('Punctuality', Number(r.punctuality_amount || 0))}
+                            {Number(r.female_incentive || 0) > 0 && line('Female add-ons', Number(r.female_incentive))}
+                            <div className="flex items-center justify-between bg-primary/5 px-3 py-2.5 font-semibold"><span>Total payout</span><span className="tabular-nums text-primary">{formatCurrency(Number(r.total_incentive || 0))}</span></div>
+                          </div>
+                        </>
+                      )}
+                      <button type="button" className="text-sm text-primary hover:underline" onClick={() => { update({ focus: '', all: '1' }); setOverviewTab('staff') }}>
+                        See all employees' payouts →
+                      </button>
+                    </div>
+                  </Card>
+                )}
+
+                <Card className={`flex min-h-0 min-w-0 flex-col overflow-hidden ${isOwner && staffIncentivePeriod ? '' : 'md:col-span-2'}`} aria-label="Product incentives">
+                  <div className="border-b px-4 py-3">
+                    <h2 className="flex items-center gap-2 text-base font-semibold"><ShoppingBag className="h-4 w-4 text-green-700" />Product incentives</h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">Incentive on each product sold in the selected dates</p>
                     <div className="mt-3 grid grid-cols-3 gap-2">
-                      <SelectField aria-label="Year" className="h-9 rounded-md border bg-background px-2 text-sm" value={staffIncentivePeriod.year}
-                        onChange={(e) => pickIncentiveMonth(Number(e.target.value), staffIncentivePeriod.month)}>
-                        {[0, 1, 2].map((d) => { const y = new Date().getFullYear() - d; return <option key={y} value={y}>{y}</option> })}
-                      </SelectField>
-                      <SelectField aria-label="Month" className="h-9 rounded-md border bg-background px-2 text-sm" value={staffIncentivePeriod.month}
-                        onChange={(e) => pickIncentiveMonth(staffIncentivePeriod.year, Number(e.target.value))}>
-                        {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{new Date(2000, i, 1).toLocaleString('en-IN', { month: 'long' })}</option>)}
-                      </SelectField>
-                      <SelectField aria-label="Branch" className="h-9 rounded-md border bg-background px-2 text-sm" value={selectedBranch}
-                        onChange={(e) => update({ branch: e.target.value, employee: '', focus: '' })}>
-                        <option value="">All</option>
-                        {branches.map((b) => <option key={b.branch_id} value={b.branch_id}>{b.name}</option>)}
-                      </SelectField>
+                      {stat('Bills', billCount)}
+                      {stat('Products sold', formatCurrency(incentiveSummary.total_sales || 0))}
+                      {stat('Total incentive', formatCurrency(incentiveSummary.total_incentive || 0), 'text-green-700')}
                     </div>
-                    <p className="mt-2 text-xs text-muted-foreground">{rangeLabel(effectiveStart, effectiveEnd)}</p>
-                    {!r ? (
-                      <p className="mt-4 text-sm text-muted-foreground">No staff incentive for this period.</p>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-auto">
+                    {incentiveLoading ? (
+                      <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+                    ) : records.length === 0 ? (
+                      <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+                        <ShoppingBag className="h-8 w-8 text-muted-foreground/40" />
+                        <p className="font-medium">No product incentives in this period</p>
+                        <p className="max-w-sm text-sm text-muted-foreground">Incentives are recorded when this person sells a product that has a product incentive % set in Settings.</p>
+                      </div>
                     ) : (
-                      <>
-                        <div className="mt-3 grid grid-cols-2 gap-2">
-                          <div className="rounded-lg bg-muted/50 p-2.5"><div className="text-xs text-muted-foreground">Earnings</div><div className="font-semibold tabular-nums">{formatCurrency(Number(r.service_revenue || 0))}</div></div>
-                          <div className="rounded-lg bg-muted/50 p-2.5"><div className="text-xs text-muted-foreground">Stars</div><div className="font-semibold tabular-nums text-amber-700">{Math.round(Number(r.total_stars || 0))} ★</div></div>
-                        </div>
-                        <div className="mt-3 overflow-hidden rounded-lg border">
-                          {line('Target bonus', Number(r.target_incentive || 0))}
-                          {line('Star bonus', Number(r.monthly_star_incentive || 0))}
-                          {line('Daily bonus', Number(r.daily_incentive || 0) + Number(r.daily_star_incentive || 0))}
-                          {line('Punctuality', Number(r.punctuality_amount || 0))}
-                          {Number(r.female_incentive || 0) > 0 && line('Female add-ons', Number(r.female_incentive))}
-                          <div className="flex items-center justify-between bg-muted/40 px-3 py-2.5 font-semibold"><span>Total payout</span><span className="tabular-nums">{formatCurrency(Number(r.total_incentive || 0))}</span></div>
-                        </div>
-                      </>
+                      <table className="w-full text-sm">
+                        <thead className="sticky top-0 z-10 bg-muted/90 backdrop-blur">
+                          <tr className="h-9 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            <th className="px-3">Product</th><th className="px-3">Bill</th>
+                            <th className="px-3 text-right">Sale</th><th className="px-3 text-right">%</th><th className="px-3 text-right">Incentive</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {records.map((x) => (
+                            <tr key={x.incentive_id} className="h-11 border-t hover:bg-muted/40">
+                              <td className="max-w-[220px] truncate px-3 font-medium" title={x.product_name}>{x.product_name}</td>
+                              <td className="whitespace-nowrap px-3 leading-tight">
+                                <span className="block text-xs">{x.bill_date ? new Date(x.bill_date).toLocaleDateString('en-IN', { timeZone: 'UTC', day: '2-digit', month: 'short' }) : '—'}</span>
+                                <span className="block font-mono text-[10px] text-muted-foreground">{x.bill_number}</span>
+                              </td>
+                              <td className="px-3 text-right tabular-nums">{formatCurrency(x.sale_amount)}</td>
+                              <td className="px-3 text-right tabular-nums text-muted-foreground">{x.percentage}%</td>
+                              <td className="px-3 text-right font-medium tabular-nums text-green-700">{formatCurrency(x.incentive_amount)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot className="sticky bottom-0 bg-muted/90 font-semibold backdrop-blur">
+                          <tr className="h-10 border-t-2">
+                            <td className="px-3" colSpan={2}>Total</td>
+                            <td className="px-3 text-right tabular-nums">{formatCurrency(incentiveSummary.total_sales || 0)}</td>
+                            <td />
+                            <td className="px-3 text-right tabular-nums text-green-700">{formatCurrency(incentiveSummary.total_incentive || 0)}</td>
+                          </tr>
+                        </tfoot>
+                      </table>
                     )}
-                    <button type="button" className="mt-3 text-sm text-primary hover:underline" onClick={() => { update({ focus: '', all: '1' }); setOverviewTab('staff') }}>
-                      See all employees' payouts →
-                    </button>
-                  </aside>
-                )
-              })()}
-            </Card>
-          )}
+                  </div>
+                </Card>
+              </div>
+            )
+          })()}
 
           {canSeeFinancials && !activeEmployee && overviewTab === 'product' && <Card id="product-incentives">
 
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
-                <IndianRupee className="h-4 w-4" />
-                Product Incentives
+                <ShoppingBag className="h-4 w-4 text-green-700" />
+                Product incentives
               </CardTitle>
               <CardDescription>
                 Product sale incentive earnings for the selected period
@@ -1334,7 +1324,11 @@ function StaffPerformancePage() {
                   <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                 </div>
               ) : incentiveByEmployee.length === 0 ? (
-                <p className="text-center text-muted-foreground py-6 text-sm">No incentive data for this period</p>
+                <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+                  <ShoppingBag className="h-8 w-8 text-muted-foreground/40" />
+                  <p className="font-medium">No product incentives in this period</p>
+                  <p className="max-w-md text-sm text-muted-foreground">Incentives are recorded when staff sell a product that has a product incentive % set in Settings → Incentives → Product sale rules.</p>
+                </div>
               ) : (
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">

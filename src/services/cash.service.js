@@ -18,4 +18,6 @@ export const cashService = {
   setStartingBalance: (data) => api.post('/cash/starting-balance', data),
 
   getDashboardStatus: () => api.get('/cash/dashboard-status'),
+
+  getCloses: (params) => api.get('/cash/closes', { params }),
 }
