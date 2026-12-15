@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, Banknote, CalendarDays, Eye, Gift, HandCoins, Pencil, Search, Users } from 'lucide-react'
+import { ArrowLeft, Banknote, CalendarDays, Download, Eye, Gift, HandCoins, Pencil, Search, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Pager, usePaged } from '@/components/ui/pager'
 import EditCycleDialog from '@/components/payroll/EditCycleDialog'
+import { printCycle } from '@/components/payroll/exportPayroll'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
 import { clockHours } from '@/lib/attendanceGrid'
@@ -158,7 +159,10 @@ export default function PayrollCycleDetailPage() {
             {c.notes && <p className="text-sm text-gray-500">{c.notes}</p>}
           </div>
         </div>
-        <EditCycleDialog cycle={c} />
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => { if (!printCycle(data, data.employees || [], showMoney)) toast.error('Allow pop-ups to export') }}><Download className="mr-2 h-4 w-4" />Export PDF</Button>
+          <EditCycleDialog cycle={c} />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

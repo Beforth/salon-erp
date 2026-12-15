@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide, Banknote, CalendarCheck, Eye, Gift, Link2, Pencil, Search, Users } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide, Banknote, CalendarCheck, Download, Eye, Gift, Link2, Pencil, Search, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Pager, usePaged } from '@/components/ui/pager'
+import { printCycle } from '@/components/payroll/exportPayroll'
 import EditCycleDialog from '@/components/payroll/EditCycleDialog'
 import StaffReportButton from '@/components/payroll/StaffReport'
 import { payrollService } from '@/services/payroll.service'
@@ -105,7 +106,10 @@ export function BonusCycleView({ data }) {
           <div className="text-sm text-gray-500"><TopDays cycle={c} onSaved={refresh} /></div>
           {c.notes && <p className="text-sm text-gray-500">{c.notes}</p>}
         </div>
-        <div className="ml-auto"><EditCycleDialog cycle={c} onSaved={refresh} /></div>
+        <div className="ml-auto flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => { if (!printCycle(data, data.employees, showMoney)) toast.error('Allow pop-ups to export') }}><Download className="mr-2 h-4 w-4" />Export PDF</Button>
+          <EditCycleDialog cycle={c} onSaved={refresh} />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
