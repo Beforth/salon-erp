@@ -12,6 +12,7 @@ import { formatCurrency } from '@/lib/utils'
 import { arrival, clockHours, duration } from '@/lib/attendanceGrid'
 import { confirmAction } from '@/lib/dialogs'
 import { useCanSeePayrollMoney } from '@/lib/permissions'
+import { BonusEmployeeView } from '@/components/payroll/BonusCycle'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const errText = (e) => e?.response?.data?.error?.message || e?.message || 'Something went wrong'
@@ -135,6 +136,7 @@ function PaySummary({ row }) {
         {row.overtime_pay > 0 && <Line label="Overtime pay" value={row.overtime_pay} sign="+" />}
         <Line label="Incentive" value={row.incentive_amount} sign="+" />
         <Line label="Punctuality reward" value={row.punctuality_amount} sign="+" />
+        {(row.bonuses || []).map((b) => <Line key={b.cycle_id} label={`Bonus: ${b.name} (incentive ${formatCurrency(b.incentive_bonus)} + attendance ${formatCurrency(b.attendance_bonus)})`} value={b.amount} sign="+" />)}
         <Line label="Unpaid expenses owed" value={row.expenses_due} sign="+" />
         <Line label="Late fine" value={row.late_amount} sign="-" />
         {row.short_amount > 0 && <Line label="Shift completion fine" value={row.short_amount} sign="-" />}
@@ -557,6 +559,11 @@ export default function EmployeePayrollView() {
   const locked = data?.cycle.status === 'paid'
   const openDay = ({ date, r }) => setEdit(r ? { ...r, name: data.employee.name } : { employee_id: employeeId, name: data.employee.name, date, kind: 'unmarked' })
   const refresh = () => { qc.invalidateQueries({ queryKey: ['payroll-employee', cycleId, employeeId] }); onChanged?.() }
+
+  if (data?.cycle.kind === 'bonus') {
+    // The bonus also changes the net pay of the month it is added to.
+    return <BonusEmployeeView data={data} cycleId={cycleId} employeeId={employeeId} onSaved={() => { refresh(); qc.invalidateQueries({ queryKey: ['payroll-cycle'] }); qc.invalidateQueries({ queryKey: ['payroll-employee'] }) }} />
+  }
 
   return (
     <div className="space-y-5">

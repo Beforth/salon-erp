@@ -25,7 +25,7 @@ const td = 'max-w-[260px] truncate px-3'
  */
 export function DataList({
   fit, title, subtitle, headerActions, tabs, summary,
-  search, filters, columns, rows, rowKey, rowClassName,
+  search, filters, plainFilters = false, columns, rows, rowKey, rowClassName,
   isLoading, isFetching, error, errorText = 'Could not load. Try again.',
   emptyTitle = 'Nothing here yet', emptyHint, filtered, onClearFilters,
   paging, onOpen, actions = {}, global = {}, legendExtra = [], noun = 'items', children,
@@ -66,9 +66,9 @@ export function DataList({
       )}
 
       {(search || filters) && (
-        <div className={`flex flex-wrap items-center gap-2 ${filters ? 'rounded-xl border bg-card p-3' : ''}`}>
+        <div className={`flex flex-wrap items-center gap-2 ${filters && !plainFilters ? 'rounded-xl border bg-card p-3' : ''}`}>
           {search && (
-            <div className="relative min-w-[220px] flex-1">
+            <div className={`relative min-w-[220px] ${plainFilters ? 'w-full max-w-sm' : 'flex-1'}`}>
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 ref={searchRef}
@@ -76,7 +76,7 @@ export function DataList({
                 onChange={(e) => search.onChange(e.target.value)}
                 placeholder={search.placeholder || 'Search...'}
                 aria-label={search.placeholder || 'Search'}
-                className="pl-10 pr-10"
+                className={`pl-10 pr-10 ${plainFilters ? 'h-9' : ''}`}
               />
               {search.value ? (
                 <button type="button" aria-label="Clear search" onClick={() => search.onChange('')} className="absolute right-2 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded text-muted-foreground hover:bg-muted">

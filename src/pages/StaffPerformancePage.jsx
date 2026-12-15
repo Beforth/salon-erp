@@ -82,6 +82,10 @@ function StaffPerformancePage() {
   const setSingleDate = (v) => update({ singleDate: v })
   const setSelectedBranch = (v) => update({ branch: v })
   const setActiveEmployeeId = (v) => update({ focus: v || '' })
+  // Anything picked that differs from the defaults (this month so far, all branches, all employees).
+  const hasFilters = filterMode !== 'range' || startDate !== defaultRange.start_date || endDate !== defaultRange.end_date
+    || (isOwner && !!selectedBranch) || !!selectedEmployee || !!activeEmployeeId
+  const clearFilters = () => setFilters({ mode: 'range', startDate: '', endDate: '', singleDate: '', branch: '', employee: '', focus: '' })
   const [editingGoal, setEditingGoal] = useState(false)
   const [goalValue, setGoalValue] = useState('')
   const [matrixPage, setMatrixPage] = useState(1)
@@ -500,6 +504,11 @@ function StaffPerformancePage() {
                 ))}
               </SelectField>
             </div>
+            {hasFilters && (
+              <Button type="button" variant="outline" size="sm" className="h-9" onClick={clearFilters}>
+                <X className="mr-1.5 h-4 w-4" />Clear filters
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>

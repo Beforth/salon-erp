@@ -13,6 +13,7 @@ import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
 import { clockHours } from '@/lib/attendanceGrid'
 import { useCanSeePayrollMoney } from '@/lib/permissions'
+import { BonusCycleView } from '@/components/payroll/BonusCycle'
 
 const fmt = (d) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '-')
 const STATUS = { draft: 'bg-secondary text-muted-foreground', calculated: 'bg-amber-100 text-amber-700', approved: 'bg-sky-100 text-sky-700', paid: 'bg-emerald-100 text-emerald-700' }
@@ -29,7 +30,7 @@ function Stat({ icon: Icon, tone, value, label }) {
   )
 }
 
-const MONEY_HEADERS = ['Employee', 'Base salary', 'Present', 'Half', 'Leave', 'Absent', 'Late', 'Hours', 'Penalty hrs', 'Pay hours', 'Incentive', 'Punctuality', 'Expenses', 'Late fine', 'Advances', 'Net to give', '']
+const MONEY_HEADERS = ['Employee', 'Base salary', 'Present', 'Half', 'Leave', 'Absent', 'Late', 'Hours', 'Penalty hrs', 'Pay hours', 'Incentive', 'Punctuality', 'Bonus', 'Expenses', 'Late fine', 'Advances', 'Net to give', '']
 const HOURS_HEADERS = ['Employee', 'Present', 'Half', 'Leave', 'Absent', 'Late', 'Hours', 'Penalty hrs', 'Pay hours', '']
 const errText = (e) => e?.response?.data?.error?.message || e?.message || 'Something went wrong'
 const FIELDS = [
@@ -116,6 +117,7 @@ export default function PayrollCycleDetailPage() {
     </div>
   )
 
+  if (data.cycle.kind === 'bonus') return <BonusCycleView data={data} />
   const { cycle: c, totals: t } = data
   const saveDays = async () => {
     const n = daysText === '' ? null : Number(daysText)
@@ -161,7 +163,7 @@ export default function PayrollCycleDetailPage() {
         <Stat icon={Users} tone="bg-sky-100 text-sky-600" value={t.employees} label="Employees" />
         {showMoney && <>
         <Stat icon={Banknote} tone="bg-purple-100 text-purple-600" value={formatCurrency(t.net_pay)} label="Total to give" />
-        <Stat icon={Gift} tone="bg-emerald-100 text-emerald-600" value={formatCurrency(t.incentive + t.punctuality)} label="Incentives and rewards" />
+        <Stat icon={Gift} tone="bg-emerald-100 text-emerald-600" value={formatCurrency(t.incentive + t.punctuality)} label={t.bonus ? `Incentives and rewards (+ ${formatCurrency(t.bonus)} bonus)` : 'Incentives and rewards'} />
         <Stat icon={HandCoins} tone="bg-amber-100 text-amber-600" value={formatCurrency(t.advance_deduction)} label={`Advances deducted (of ${formatCurrency(t.advance_outstanding)} due)`} />
         </>}
       </div>
@@ -206,6 +208,7 @@ export default function PayrollCycleDetailPage() {
                     {showMoney && <>
                     <TableCell className="text-right tabular-nums text-emerald-700">{e.incentive_amount ? formatCurrency(e.incentive_amount) : '-'}</TableCell>
                     <TableCell className="text-right tabular-nums text-emerald-700">{e.punctuality_amount ? formatCurrency(e.punctuality_amount) : '-'}</TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums text-emerald-700" title={(e.bonuses || []).map((b) => `${b.name}: ${formatCurrency(b.amount)}`).join('\n') || undefined}>{e.bonus_amount ? formatCurrency(e.bonus_amount) : '-'}</TableCell>
                     <TableCell className="text-right tabular-nums">{e.expenses_due ? formatCurrency(e.expenses_due) : '-'}</TableCell>
                     <TableCell className="text-right tabular-nums text-red-600">{e.late_amount ? formatCurrency(e.late_amount) : '-'}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">
@@ -231,7 +234,7 @@ export default function PayrollCycleDetailPage() {
       </div>
       <Pager {...paged} />
       {editing && <EditDialog key={editing.employee_id} cycleId={id} employee={editing} locked={c.status === 'paid'} onClose={() => setEditing(null)} onSaved={() => qc.invalidateQueries({ queryKey: ['payroll-cycle', id] })} />}
-      {showMoney ? <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />Attendance is read live for this cycle's dates. Incentives are for the month the cycle ends in. Net to give = salary for the hours earned, plus incentive, punctuality reward and unpaid expenses, minus late fine and advances deducted. Hourly rate = base salary / shift hours in the period; hours earned = hours worked minus penalty hours. Hours worked beyond the hours required for the period are overtime, paid at the hourly rate plus the extra percentage set in Payroll settings or on the shift (only for shifts that allow overtime). Days with no attendance record (weekly offs) are left out of both. Someone with no shift hours is paid by the day instead.</p>
+      {showMoney ? <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />Attendance is read live for this cycle's dates. Incentives are for the month the cycle ends in. Net to give = salary for the hours earned, plus incentive, punctuality reward, bonus from linked bonus cycles and unpaid expenses, minus late fine and advances deducted. Hourly rate = base salary / shift hours in the period; hours earned = hours worked minus penalty hours. Hours worked beyond the hours required for the period are overtime, paid at the hourly rate plus the extra percentage set in Payroll settings or on the shift (only for shifts that allow overtime). Days with no attendance record (weekly offs) are left out of both. Someone with no shift hours is paid by the day instead.</p>
         : <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><CalendarDays className="h-3.5 w-3.5" />Attendance is read live for this cycle's dates. Pay hours = hours worked minus penalty hours; hours beyond those required for the period are overtime. Days with no attendance record (weekly offs) are left out.</p>}
     </div>
   )
