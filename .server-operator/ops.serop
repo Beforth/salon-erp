@@ -1,0 +1,11 @@
+[Health check]
+cd salon-erp-be && docker compose ps
+docker logs --tail=80 salon-erp-backend
+
+[Restart all]
+cd salon-erp-be && docker compose restart
+
+[Back up database]
+docker exec salon-erp-postgres sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > salon-backup-$(date +%F-%H%M).dump
+
+Merge attendance (dry run) = docker exec salon-erp-backend node scripts/merge-attendance.js --from 2026-11-01 --to 2026-11-30
