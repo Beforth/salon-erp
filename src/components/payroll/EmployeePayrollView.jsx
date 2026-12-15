@@ -142,7 +142,13 @@ function PaySummary({ row }) {
         {row.overtime_pay > 0 && <Line label="Overtime pay" value={row.overtime_pay} sign="+" />}
         <Line label="Incentive" value={row.incentive_amount} sign="+" />
         <Line label="Punctuality reward" value={row.punctuality_amount} sign="+" />
-        {(row.bonuses || []).map((b) => <Line key={b.cycle_id} label={`Bonus: ${b.name} (incentive ${formatCurrency(b.incentive_bonus)} + attendance ${formatCurrency(b.attendance_bonus)})`} value={b.amount} sign="+" />)}
+        {(row.bonuses || []).map((b) => (
+          <div key={b.cycle_id}>
+            <Line label={`Bonus: ${b.name} · incentive`} value={b.incentive_bonus} sign="+" />
+            {b.attendance_bonus > 0 && <Line label={`Bonus: ${b.name} · full attendance`} value={b.attendance_bonus} sign="+" />}
+            {b.cut_amount > 0 && <Line label={`Bonus cut: ${b.name} · ${b.cut_percent}% (${b.missed_days} missed day${b.missed_days === 1 ? '' : 's'} ${b.missed_cut_percent}%${b.hours_cut_percent > 0 ? ` + short hours ${clockHours(b.short_hours)} h ${b.hours_cut_percent}%` : ''})`} value={b.cut_amount} sign="-" />}
+          </div>
+        ))}
         <Line label="Unpaid expenses owed" value={row.expenses_due} sign="+" />
         <Line label="Late fine" value={row.late_amount} sign="-" />
         {row.short_amount > 0 && <Line label="Shift completion fine" value={row.short_amount} sign="-" />}
