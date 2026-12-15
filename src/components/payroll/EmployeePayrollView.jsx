@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import StaffReportButton from '@/components/payroll/StaffReport'
 import { KIND_LABEL, KIND_TONE, DayWorkDrawer, MarkDayDrawer, hhmm, shiftLabel } from '@/components/reports/AttendanceDrawers'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
@@ -600,6 +601,7 @@ export default function EmployeePayrollView() {
           <h1 className="text-2xl font-bold text-gray-900">{data ? data.employee.name : 'Employee'}{data?.employee.code ? <span className="ml-2 text-sm font-normal text-muted-foreground">{data.employee.code}</span> : null}</h1>
           {data && <p className="text-sm text-gray-500">{data.cycle.name} · {short(data.cycle.period_start)} to {short(data.cycle.period_end)}</p>}
         </div>
+        {data && <div className="ml-auto"><StaffReportButton employeeId={employeeId} name={data.employee.name} from={data.cycle.period_start} to={data.cycle.period_end} /></div>}
       </div>
 
         {isLoading ? <p className="py-10 text-center text-sm text-muted-foreground">Loading…</p>

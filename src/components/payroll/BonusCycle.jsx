@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Pager, usePaged } from '@/components/ui/pager'
 import EditCycleDialog from '@/components/payroll/EditCycleDialog'
+import StaffReportButton from '@/components/payroll/StaffReport'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
 import { useCanSeePayrollMoney } from '@/lib/permissions'
@@ -161,19 +162,16 @@ export function BonusCycleView({ data }) {
 /** Months the person was fully present, and what each one pays. */
 function AttendanceBonus({ cycleId, employeeId, row, locked, onSaved }) {
   const [months, setMonths] = useState('')
-  const [days, setDays] = useState('')
   const [perMonth, setPerMonth] = useState('')
   useEffect(() => {
     setMonths(row.attendance_months ? String(row.attendance_months) : '')
-    setDays(row.attendance_days != null ? String(row.attendance_days) : '27')
     setPerMonth(row.attendance_per_month ? String(row.attendance_per_month) : '')
-  }, [row.attendance_months, row.attendance_days, row.attendance_per_month])
+  }, [row.attendance_months, row.attendance_per_month])
   const m = months === '' ? 0 : Number(months)
-  const d = days === '' ? null : Number(days)
   const p = perMonth === '' ? 0 : Number(perMonth)
-  const invalid = !Number.isInteger(m) || m < 0 || m > 120 || (d != null && (!Number.isInteger(d) || d < 1 || d > 31)) || !Number.isFinite(p) || p < 0
+  const invalid = !Number.isInteger(m) || m < 0 || m > 120 || !Number.isFinite(p) || p < 0
   const save = useMutation({
-    mutationFn: () => payrollService.saveAttendanceBonus(cycleId, employeeId, { attendance_months: m || null, attendance_days: d, attendance_per_month: p || null }),
+    mutationFn: () => payrollService.saveAttendanceBonus(cycleId, employeeId, { attendance_months: m || null, attendance_per_month: p || null }),
     onSuccess: () => { toast.success('Attendance bonus saved'); onSaved() },
     onError: (e) => toast.error(errText(e)),
   })
@@ -181,21 +179,18 @@ function AttendanceBonus({ cycleId, employeeId, row, locked, onSaved }) {
     <section className="space-y-2">
       <div>
         <h3 className="text-sm font-semibold">Full-attendance months</h3>
-        <p className="text-xs text-muted-foreground">How many months the person came for at least the set number of days, and what each such month pays. Bonus = months × amount a month.</p>
+        <p className="text-xs text-muted-foreground">How many months the person was fully present, and what each such month pays. Bonus = months × amount a month. You count the months yourself.</p>
       </div>
       <form className="flex flex-wrap items-end gap-3 rounded-lg border px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (!invalid && !locked) save.mutate() }}>
         <label className="text-xs">Months fully present
           <Input type="number" min="0" max="120" step="1" className="mt-1 h-8 w-28" value={months} placeholder="0" disabled={locked} onChange={(e) => setMonths(e.target.value)} />
-        </label>
-        <label className="text-xs">Days that make a full month
-          <Input type="number" min="1" max="31" step="1" className="mt-1 h-8 w-28" value={days} disabled={locked} onChange={(e) => setDays(e.target.value)} />
         </label>
         <label className="text-xs">Amount a month (₹)
           <Input type="number" min="0" step="1" className="mt-1 h-8 w-28" value={perMonth} placeholder="0" disabled={locked} onChange={(e) => setPerMonth(e.target.value)} />
         </label>
         <Button type="submit" size="sm" disabled={invalid || locked || save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
         <p className="basis-full text-sm">
-          {m || 0} month{m === 1 ? '' : 's'}{d ? ` of ${d}+ days` : ''} × {formatCurrency(p)} = <b className="tabular-nums text-emerald-700">{formatCurrency(r2((m || 0) * p))}</b>
+          {m || 0} month{m === 1 ? '' : 's'} × {formatCurrency(p)} = <b className="tabular-nums text-emerald-700">{formatCurrency(r2((m || 0) * p))}</b>
         </p>
       </form>
     </section>
@@ -294,7 +289,7 @@ function HoursADay({ cycleId, employeeId, value, locked, onSaved }) {
   )
 }
 
-function MustDays({ row, grid, cycleId, employeeId, locked, onSaved }) {
+function MustDays({ row, grid, cycleId, employeeId, locked, onSaved, after }) {
   const m = row.must
   const hm = (h) => { const t = Math.round(Number(h || 0) * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` }
   const hasHours = Boolean(m.hours_a_day)
@@ -308,6 +303,7 @@ function MustDays({ row, grid, cycleId, employeeId, locked, onSaved }) {
         </p>
       </div>
       <HoursADay cycleId={cycleId} employeeId={employeeId} value={m.hours_a_day} locked={locked} onSaved={onSaved} />
+      {after}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         <Mini label={`Missed days of ${m.must_days}`} value={`${m.missed_days} → ${m.missed_cut_percent}%`} tone={m.missed_days ? 'text-red-600' : ''} />
         <Mini label="Required hours" value={hasHours ? hm(m.required_hours) : 'Hours a day not set'} />
@@ -351,6 +347,7 @@ export function BonusEmployeeView({ data, cycleId, employeeId, onSaved, grid }) 
           <h1 className="text-2xl font-bold text-gray-900">{data.employee.name}{data.employee.code ? <span className="ml-2 text-sm font-normal text-muted-foreground">{data.employee.code}</span> : null}</h1>
           <p className="text-sm text-gray-500">{c.name} (bonus) · {fmt(c.period_start)} to {fmt(c.period_end)}{c.parent_name ? ` · added to ${c.parent_name}` : ''}</p>
         </div>
+        <div className="ml-auto"><StaffReportButton employeeId={employeeId} name={data.employee.name} from={c.period_start} to={c.period_end} /></div>
       </div>
       {!showMoney ? <p className="text-sm text-muted-foreground">Bonus amounts are shown to the owner only.</p>
         : !row ? <p className="text-sm text-muted-foreground">This person is not in this bonus cycle.</p> : (
@@ -361,8 +358,13 @@ export function BonusEmployeeView({ data, cycleId, employeeId, onSaved, grid }) 
             <Mini label="Total bonus" value={formatCurrency(row.bonus_amount)} />
             <Mini label="Days worked" value={`${row.days_worked} of ${row.days_in_cycle}`} />
           </div>
-          {row.must && <MustDays row={row} grid={grid} cycleId={cycleId} employeeId={employeeId} locked={c.status === 'paid'} onSaved={onSaved} />}
-          <AttendanceBonus cycleId={cycleId} employeeId={employeeId} row={row} locked={c.status === 'paid'} onSaved={onSaved} />
+          {(() => {
+            const attendance = <AttendanceBonus cycleId={cycleId} employeeId={employeeId} row={row} locked={c.status === 'paid'} onSaved={onSaved} />
+            // The full-attendance box sits right under Hours a day; with no compulsory days it stands alone.
+            return row.must
+              ? <MustDays row={row} grid={grid} cycleId={cycleId} employeeId={employeeId} locked={c.status === 'paid'} onSaved={onSaved} after={attendance} />
+              : attendance
+          })()}
           <BonusDays days={data.bonus?.days || []} top={row.top_days} />
         </div>
       )}
