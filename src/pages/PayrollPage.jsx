@@ -223,7 +223,7 @@ export default function PayrollPage() {
       .filter((c) => (status === 'all' || c.status === status) && (!q || c.name.toLowerCase().includes(q) || (c.branch || '').toLowerCase().includes(q)))
       .sort((a, b) => (a.period_start < b.period_start ? 1 : -1))
   }, [cycles, search, status])
-  const paged = usePaged(filtered, fit.pageSize ?? 20)
+  const paged = usePaged(filtered, fit.pageSize ?? 20, 'page')
   const hasFilters = search || status !== 'all'
   const inProgress = cycles.filter((c) => c.status !== 'paid').length
   const paid = cycles.filter((c) => c.status === 'paid').length

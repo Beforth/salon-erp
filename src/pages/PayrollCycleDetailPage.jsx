@@ -107,7 +107,7 @@ export default function PayrollCycleDetailPage() {
     const q = search.trim().toLowerCase()
     return (data?.employees || []).filter((e) => !q || e.name.toLowerCase().includes(q) || (e.employee_code || '').toLowerCase().includes(q))
   }, [data, search])
-  const paged = usePaged(rows, 10)
+  const paged = usePaged(rows, 10, 'page')
 
   if (isLoading) return <p className="py-16 text-center text-sm text-muted-foreground">Loading cycle…</p>
   if (error || !data) return (

@@ -1,15 +1,34 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 
-/** Client-side paging for long in-memory lists. Resets to page 1 when the list changes. */
-export function usePaged(items, pageSize = 25) {
-  const [page, setPage] = useState(1)
+/**
+ * Client-side paging for long in-memory lists. Resets to page 1 when the list changes.
+ * Pass `param` (e.g. 'page') to keep the page in the URL so it survives a reload and can be shared.
+ */
+export function usePaged(items, pageSize = 25, param = null) {
+  const [localPage, setLocalPage] = useState(1)
+  const [params, setParams] = useSearchParams()
+  const page = param ? Math.max(1, parseInt(params.get(param), 10) || 1) : localPage
+  const setPage = (n) => {
+    if (!param) return setLocalPage(n)
+    setParams((p) => {
+      const next = new URLSearchParams(p)
+      if (n <= 1) next.delete(param); else next.set(param, String(n))
+      return next
+    }, { replace: true })
+  }
   const total = items.length
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  useEffect(() => { setPage(1) }, [total, pageSize])
-  const current = Math.min(page, totalPages)
+  // Back to page 1 when the list really changes (a search); the first load (0 -> N rows) keeps the page from the URL.
+  const prevTotal = useRef(total)
+  useEffect(() => {
+    if (prevTotal.current > 0 && prevTotal.current !== total) setPage(1)
+    prevTotal.current = total
+  }, [total, pageSize]) // eslint-disable-line react-hooks/exhaustive-deps
+  const current = total === 0 ? 1 : Math.min(page, totalPages)
   const start = (current - 1) * pageSize
   return { pageItems: items.slice(start, start + pageSize), page: current, setPage, totalPages, total, start, pageSize }
 }

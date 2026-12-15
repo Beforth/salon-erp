@@ -100,10 +100,16 @@ function Line({ label, value, sign, strong }) {
 
 /** How the amount to give is made up, from the figures shown in the list. */
 /** One step of the salary formula: what it is, how it is worked out, and the figure. */
-function Step({ label, how, value }) {
+/** Hours as whole days: hours ÷ hours a day, rounded (half a day or more counts as the next day). */
+function hoursAsDays(hours, perDay) {
+  if (hours == null || !perDay) return null
+  return Math.round(Number(hours) / Number(perDay))
+}
+
+function Step({ label, how, value, days }) {
   return (
     <div className="rounded-lg border bg-card px-3 py-2">
-      <p className="text-base font-semibold tabular-nums">{value}</p>
+      <p className="text-base font-semibold tabular-nums">{value}{days != null && <span className="ml-2 text-xs font-medium text-muted-foreground">≈ {days} {days === 1 ? 'day' : 'days'}</span>}</p>
       <p className="text-[11px] font-medium">{label}</p>
       <p className="text-[11px] text-muted-foreground">{how}</p>
     </div>
@@ -123,10 +129,10 @@ function PaySummary({ row }) {
         <Step label="Base salary" how="From the staff record" value={formatCurrency(base)} />
         <Step label="Per day charge" how={`Base salary ÷ ${days} salary days`} value={dash(perDay, formatCurrency)} />
         <Step label="Per hour charge" how={`Per day ÷ ${row.default_working_hours ?? '—'} hours a day`} value={hourly ? formatCurrency(row.hourly_rate) : '—'} />
-        <Step label="Worked hours" how={hourly ? `${clockHours(row.actual_hours)} actual − ${clockHours(row.fine_hours)} late and short hours${row.blocked_overtime_hours > 0 ? ` (${clockHours(row.blocked_overtime_hours)} h past shifts with no overtime allowed not counted)` : ''}` : 'Actual hours − late and short hours'} value={hourly ? clockHours(row.worked_hours) : '—'} />
+        <Step label="Worked hours" how={hourly ? `${clockHours(row.actual_hours)} actual − ${clockHours(row.fine_hours)} late and short hours${row.blocked_overtime_hours > 0 ? ` (${clockHours(row.blocked_overtime_hours)} h past shifts with no overtime allowed not counted)` : ''}` : 'Actual hours − late and short hours'} value={hourly ? clockHours(row.worked_hours) : '—'} days={hourly ? hoursAsDays(row.worked_hours, row.default_working_hours) : null} />
         <Step label="Normal hours" how={hourly
           ? `${clockHours(row.worked_hours)} worked − ${clockHours(row.grid_overtime_hours)} OT${row.moved_hours > 0 ? ` + ${clockHours(row.moved_hours)} from OT to meet the required ${clockHours(row.expected_hours)}` : ''}`
-          : 'Worked − OT (topped up from OT to the required hours when worked is above them)'} value={hourly ? clockHours(row.pay_hours) : '—'} />
+          : 'Worked − OT (topped up from OT to the required hours when worked is above them)'} value={hourly ? clockHours(row.pay_hours) : '—'} days={hourly ? hoursAsDays(row.pay_hours, row.default_working_hours) : null} />
         <Step label="Salary for hours" how="Per hour × normal hours" value={hourly ? formatCurrency(row.salary_payable - row.overtime_pay) : '—'} />
         <Step label="Overtime paid" how={hourly ? `${clockHours(row.overtime_hours)} h${row.moved_hours > 0 ? ` (${clockHours(row.grid_overtime_hours)} OT − ${clockHours(row.moved_hours)} moved)` : ''} × ${formatCurrency(otRate)} (per hour + ${row.overtime_extra_percent}%)` : `OT left × (per hour + ${row.overtime_extra_percent}%)`} value={hourly ? formatCurrency(row.overtime_pay) : '—'} />
         <Step label="Required hours" how={`${row.default_working_hours ?? '—'} hours a day × ${days} days`} value={hourly ? clockHours(row.expected_hours) : '—'} />
