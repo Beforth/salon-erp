@@ -63,8 +63,15 @@ function SettingsDialog({ open, onClose }) {
   )
 }
 
-function GenerateDialog({ open, onClose, branches, onCreated }) {
+function GenerateDialog({ open, onClose, branches, cycles, onCreated }) {
   const today = istTodayStr()
+  // normal = a salary cycle; bonus = incentives only for some days, added to the net pay of a cycle already made.
+  const [kind, setKind] = useState('normal')
+  const [parentId, setParentId] = useState('')
+  const [topDays, setTopDays] = useState('')
+  const parents = useMemo(() => (cycles || []).filter((c) => c.kind !== 'bonus' && c.status !== 'paid'), [cycles])
+  const parent = parents.find((c) => c.id === parentId) || null
+  const bonus = kind === 'bonus'
   const [mode, setMode] = useState('month')
   const [month, setMonth] = useState(today.slice(0, 7))
   const [from, setFrom] = useState(today)
@@ -75,9 +82,9 @@ function GenerateDialog({ open, onClose, branches, onCreated }) {
   const [notes, setNotes] = useState('')
 
   const bounds = useMemo(() => (/^\d{4}-\d{2}$/.test(month) ? monthBounds(month) : null), [month])
-  const start = mode === 'month' ? bounds?.start : from
-  const end = mode === 'month' ? bounds?.end : to
-  const suggested = mode === 'month' ? bounds?.label || '' : ''
+  const start = mode === 'month' && !bonus ? bounds?.start : from
+  const end = mode === 'month' && !bonus ? bounds?.end : to
+  const suggested = bonus ? (parent ? `Bonus · ${parent.name}` : '') : mode === 'month' ? bounds?.label || '' : ''
   const finalName = (name.trim() || suggested).trim()
   const bad = !start || !end || end < start
   // Pay day is a day of the month; it falls in the month the period ends, and short months use their last day.
@@ -92,10 +99,22 @@ function GenerateDialog({ open, onClose, branches, onCreated }) {
 
   // The pay day is also the number of days paid for: required hours = hours a day x this many days (never more than the period has).
   const countedDays = start && end && end >= start && payDay ? Math.min(dayNum, Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1) : null
+  // Bonus: how many of the period's days (the best ones by incentive) are paid.
+  const span = start && end && end >= start ? Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1 : 0
+  const top = topDays === '' ? span : Number(topDays)
+  const badTop = bonus && (!Number.isInteger(top) || top < 1 || top > span)
+  const pickParent = (id) => {
+    setParentId(id)
+    const p = parents.find((c) => c.id === id)
+    // Start from the parent's dates; the owner narrows them to the bonus days.
+    if (p) { setFrom(p.period_start); setTo(p.period_end) }
+  }
 
   const create = useMutation({
-    mutationFn: () => payrollService.createCycle({ name: finalName, period_start: start, period_end: end, pay_date: payDate || null, counted_days: countedDays, branch_id: branchId || null, notes: notes.trim() || null }),
-    onSuccess: (res) => { toast.success(`Pay cycle "${res.data.name}" created`); setName(''); setNotes(''); setPayDay('27'); onCreated(); onClose() },
+    mutationFn: () => payrollService.createCycle(bonus
+      ? { name: finalName, period_start: start, period_end: end, counted_days: top, kind: 'bonus', parent_cycle_id: parentId, notes: notes.trim() || null }
+      : { name: finalName, period_start: start, period_end: end, pay_date: payDate || null, counted_days: countedDays, branch_id: branchId || null, notes: notes.trim() || null }),
+    onSuccess: (res) => { toast.success(`${bonus ? 'Bonus' : 'Pay'} cycle "${res.data.name}" created`); setName(''); setNotes(''); setPayDay('27'); setTopDays(''); onCreated(res.data); onClose() },
     onError: (e) => toast.error(errText(e)),
   })
 
@@ -103,14 +122,36 @@ function GenerateDialog({ open, onClose, branches, onCreated }) {
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader><DialogTitle>Generate Payroll Cycle</DialogTitle></DialogHeader>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (finalName && !bad) create.mutate() }}>
-          <div className="inline-flex rounded-md border bg-muted/50 p-0.5" role="radiogroup" aria-label="Period type">
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (finalName && !bad && !(bonus && (!parentId || badTop))) create.mutate() }}>
+          <div className="space-y-1.5">
+            <Label>Cycle type</Label>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cycle type">
+              {[['normal', 'Normal payroll', 'Salary from attendance'], ['bonus', 'Bonus cycle', 'Incentives only, added to a month']].map(([k, label, hint]) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+                  className={`rounded-md border px-3 py-2 text-left transition-colors ${kind === k ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50'}`}>
+                  <span className="block text-sm font-medium">{label}</span>
+                  <span className="block text-[11px] text-muted-foreground">{hint}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          {bonus && (
+            <div className="space-y-1.5">
+              <Label htmlFor="pc-parent">Add to month</Label>
+              <SelectField id="pc-parent" value={parentId} onChange={(e) => pickParent(e.target.value)} className="h-10 w-full">
+                <option value="">Pick a generated cycle…</option>
+                {parents.map((c) => <option key={c.id} value={c.id}>{c.name} ({fmt(c.period_start)} to {fmt(c.period_end)}{c.branch ? ` · ${c.branch}` : ''})</option>)}
+              </SelectField>
+              <p className="text-xs text-muted-foreground">The bonus is added to this cycle's net pay and covers the same staff.</p>
+            </div>
+          )}
+          {!bonus && <div className="inline-flex rounded-md border bg-muted/50 p-0.5" role="radiogroup" aria-label="Period type">
             {[['month', 'Month'], ['custom', 'Custom dates']].map(([k, label]) => (
               <button key={k} type="button" role="radio" aria-checked={mode === k} onClick={() => setMode(k)}
                 className={`rounded px-3 py-1.5 text-sm font-medium transition-colors ${mode === k ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}>{label}</button>
             ))}
-          </div>
-          {mode === 'month' ? (
+          </div>}
+          {mode === 'month' && !bonus ? (
             <div className="space-y-1.5">
               <Label htmlFor="pc-month">Pay Period</Label>
               <Input id="pc-month" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
@@ -122,11 +163,18 @@ function GenerateDialog({ open, onClose, branches, onCreated }) {
               <div className="space-y-1.5"><Label htmlFor="pc-to">Ends</Label><Input id="pc-to" type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>
             </div>
           )}
+          {bonus && (
+            <div className="space-y-1.5">
+              <Label htmlFor="pc-top">Best days paid</Label>
+              <Input id="pc-top" type="number" inputMode="numeric" min={1} max={span || undefined} step={1} value={topDays} placeholder={span ? String(span) : ''} onChange={(e) => setTopDays(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+              <p className={`text-xs ${badTop && span ? 'text-destructive' : 'text-muted-foreground'}`}>{span ? `The incentive of the ${Number.isInteger(top) ? top : '—'} best of these ${span} days (by the day's total) is paid. No salary is paid for them.` : 'Pick the dates first.'}</p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="pc-name">Name</Label>
             <Input id="pc-name" value={name} maxLength={100} placeholder={suggested || 'e.g. Diwali bonus cycle'} onChange={(e) => setName(e.target.value)} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          {!bonus && <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="pc-branch">Covers</Label>
               <SelectField id="pc-branch" value={branchId} onChange={(e) => setBranchId(e.target.value)} className="h-10 w-full">
@@ -136,11 +184,11 @@ function GenerateDialog({ open, onClose, branches, onCreated }) {
             </div>
             <div className="space-y-1.5"><Label htmlFor="pc-pay">Pay day of month</Label><Input id="pc-pay" type="number" inputMode="numeric" min={1} max={31} value={payDay} onChange={(e) => setPayDay(e.target.value.replace(/\D/g, '').slice(0, 2))} />
               <p className="text-xs text-muted-foreground">{payDate ? `Paid on ${fmt(payDate)}` : 'No pay date'}{countedDays ? ` · ${countedDays} days counted` : ''}</p></div>
-          </div>
+          </div>}
           <div className="space-y-1.5"><Label htmlFor="pc-notes">Notes (optional)</Label><Input id="pc-notes" value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} /></div>
           {bad && start && end && <p role="alert" className="text-sm text-destructive">The period must end on or after its start.</p>}
-          <p className="text-[11px] text-muted-foreground">Creates a draft cycle. Salary calculation from attendance comes in the next step.</p>
-          <Button type="submit" className="w-full" disabled={!finalName || bad || create.isPending}>
+          <p className="text-[11px] text-muted-foreground">{bonus ? 'Creates a draft bonus cycle. Set each person\'s full-attendance months on their page.' : 'Creates a draft cycle. Salary calculation from attendance comes in the next step.'}</p>
+          <Button type="submit" className="w-full" disabled={!finalName || bad || create.isPending || (bonus && (!parentId || badTop))}>
             <Zap className="mr-1.5 h-4 w-4" />{create.isPending ? 'Generating…' : 'Generate Cycle'}
           </Button>
         </form>
@@ -206,6 +254,7 @@ export default function PayrollPage() {
         </span>
       }
       search={{ value: search, onChange: setSearch, placeholder: 'Search by name or branch...' }}
+      plainFilters
       filters={
         <>
           <SelectField aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 w-40 shrink-0 rounded-md border bg-background px-2 text-sm">
@@ -217,7 +266,7 @@ export default function PayrollPage() {
       columns={[
         {
           header: 'Period',
-          cell: (c) => (<><span className="font-semibold">{c.name}</span> <span className="text-xs text-muted-foreground">{fmt(c.period_start)} to {fmt(c.period_end)} · {c.days} days</span></>),
+          cell: (c) => (<><span className="font-semibold">{c.name}</span>{c.kind === 'bonus' && <span className="ml-1.5 rounded-full bg-fuchsia-100 px-1.5 py-0.5 text-[10px] font-semibold text-fuchsia-700" title={`Added to ${c.parent_name}`}>Bonus · {c.parent_name}</span>} <span className="text-xs text-muted-foreground">{fmt(c.period_start)} to {fmt(c.period_end)} · {c.days} days{c.kind === 'bonus' ? ` · best ${c.counted_days} paid` : ''}</span></>),
         },
         { header: 'Covers', cell: (c) => c.branch || 'All branches' },
         { header: 'Employees', className: 'text-right tabular-nums', cell: (c) => c.staff_count },
@@ -257,7 +306,7 @@ export default function PayrollPage() {
       noun="pay cycles"
     >
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <GenerateDialog open={open} onClose={() => setOpen(false)} branches={branches} onCreated={() => qc.invalidateQueries({ queryKey: ['payroll-cycles'] })} />
+      <GenerateDialog open={open} onClose={() => setOpen(false)} branches={branches} cycles={cycles} onCreated={() => qc.invalidateQueries({ queryKey: ['payroll-cycles'] })} />
     </DataList>
   )
 }

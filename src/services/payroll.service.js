@@ -11,6 +11,7 @@ export const payrollService = {
   missedCheckouts: (id, employeeId, dryRun) => api.post(`/payroll/cycles/${id}/employees/${employeeId}/missed-checkouts`, { dry_run: dryRun }),
   saveAdvances: (id, employeeId, deductions) => api.put(`/payroll/cycles/${id}/employees/${employeeId}/advances`, { deductions }),
   saveWorkingHours: (id, employeeId, data) => api.put(`/payroll/cycles/${id}/employees/${employeeId}/working-hours`, data),
+  saveAttendanceBonus: (id, employeeId, data) => api.put(`/payroll/cycles/${id}/employees/${employeeId}/attendance-bonus`, data),
   saveShortHours: (id, employeeId, short_hours) => api.put(`/payroll/cycles/${id}/employees/${employeeId}/short-hours`, { short_hours }),
   saveLateHours: (id, employeeId, late_hours) => api.put(`/payroll/cycles/${id}/employees/${employeeId}/late-hours`, { late_hours }),
   saveEntry: (id, employeeId, data) => api.put(`/payroll/cycles/${id}/employees/${employeeId}`, data),
