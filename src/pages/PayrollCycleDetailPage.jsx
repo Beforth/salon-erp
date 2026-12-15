@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Pager, usePaged } from '@/components/ui/pager'
+import EditCycleDialog from '@/components/payroll/EditCycleDialog'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
 import { clockHours } from '@/lib/attendanceGrid'
@@ -157,6 +158,7 @@ export default function PayrollCycleDetailPage() {
             {c.notes && <p className="text-sm text-gray-500">{c.notes}</p>}
           </div>
         </div>
+        <EditCycleDialog cycle={c} />
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

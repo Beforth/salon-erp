@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Pager, usePaged } from '@/components/ui/pager'
+import EditCycleDialog from '@/components/payroll/EditCycleDialog'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
 import { useCanSeePayrollMoney } from '@/lib/permissions'
@@ -80,10 +81,10 @@ export function BonusCycleView({ data }) {
     const q = search.trim().toLowerCase()
     return data.employees.filter((e) => !q || e.name.toLowerCase().includes(q) || (e.employee_code || '').toLowerCase().includes(q))
   }, [data, search])
-  const paged = usePaged(rows, 10)
+  const paged = usePaged(rows, 10, 'page')
   const open = (e) => navigate(`/payroll/cycle/${c.id}/employee/${e.employee_id}`)
   const refresh = () => { qc.invalidateQueries({ queryKey: ['payroll-cycle'] }); qc.invalidateQueries({ queryKey: ['payroll-employee'] }) }
-  const headers = ['Employee', 'Days worked', 'Best days', ...(showMoney ? ['Incentive (best days)', 'Full months', 'Attendance bonus', 'Total bonus'] : []), '']
+  const headers = ['Employee', 'Days worked', 'Best days', ...(showMoney ? ['Incentive (best days)', 'Full months', 'Attendance bonus', ...(c.must_from ? ['Cut'] : []), 'Total bonus'] : []), '']
 
   return (
     <div className="space-y-5">
@@ -103,6 +104,7 @@ export function BonusCycleView({ data }) {
           <div className="text-sm text-gray-500"><TopDays cycle={c} onSaved={refresh} /></div>
           {c.notes && <p className="text-sm text-gray-500">{c.notes}</p>}
         </div>
+        <div className="ml-auto"><EditCycleDialog cycle={c} onSaved={refresh} /></div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -137,6 +139,7 @@ export function BonusCycleView({ data }) {
                       <TableCell className="text-right tabular-nums text-emerald-700">{e.incentive_bonus ? formatCurrency(e.incentive_bonus) : '-'}</TableCell>
                       <TableCell className="text-right tabular-nums">{e.attendance_months || '-'}</TableCell>
                       <TableCell className="text-right tabular-nums text-emerald-700">{e.attendance_bonus ? formatCurrency(e.attendance_bonus) : '-'}</TableCell>
+                      {c.must_from && <TableCell className="text-right tabular-nums text-red-600" title={e.must ? `${e.must.short_hours ?? 0} h short of ${e.must.required_hours ?? 0} h` : undefined}>{e.cut_percent > 0 ? `${e.cut_percent}% · -${formatCurrency(e.cut_amount)}` : '-'}</TableCell>}
                       <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(e.bonus_amount)}</TableCell>
                     </>}
                     <TableCell className="text-right" onClick={(ev) => ev.stopPropagation()}>
@@ -266,7 +269,76 @@ function BonusDays({ days, top }) {
 }
 
 /** One person on a bonus cycle: the incentive day table and the full-attendance months, nothing else. */
-export function BonusEmployeeView({ data, cycleId, employeeId, onSaved }) {
+/** Compulsory days: the hours of each day (capped at hours a day), the hours short, and the cut taken from the bonus. */
+/** Hours a day of the person (kept on the staff record, the same box as on the pay cycle page). Required hours = hours a day x compulsory days. */
+function HoursADay({ cycleId, employeeId, value, locked, onSaved }) {
+  const [text, setText] = useState('')
+  useEffect(() => { setText(value == null ? '' : String(value)) }, [value])
+  const save = useMutation({
+    mutationFn: () => {
+      const n = text === '' ? null : Number(text)
+      if (n != null && !(n >= 0 && n <= 24)) throw new Error('Hours a day must be between 0 and 24.')
+      return payrollService.saveWorkingHours(cycleId, employeeId, { default_working_hours: n })
+    },
+    onSuccess: () => { toast.success('Hours a day saved'); onSaved() },
+    onError: (e) => toast.error(errText(e)),
+  })
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <label className="text-xs">Hours a day
+        <Input type="number" min="0" max="24" step="0.25" className="mt-1 h-8 w-28" value={text} disabled={locked} onChange={(e) => setText(e.target.value)} />
+      </label>
+      {!locked && <Button type="button" size="sm" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button>}
+      <span className="pb-1.5 text-xs text-muted-foreground">Kept on the staff record; it also sets the hours a day used for this person's pay.</span>
+    </div>
+  )
+}
+
+function MustDays({ row, grid, cycleId, employeeId, locked, onSaved }) {
+  const m = row.must
+  const hm = (h) => { const t = Math.round(Number(h || 0) * 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` }
+  const hasHours = Boolean(m.hours_a_day)
+  return (
+    <div className="space-y-3">
+      <div>
+        <h2 className="text-base font-semibold">Compulsory days</h2>
+        <p className="text-xs text-muted-foreground">
+          {fmt(m.must_from)} to {fmt(m.must_to)} · {m.must_days} days. Two cuts come off the bonus: each missed day cuts {m.must_days ? Math.round((100 / m.must_days) * 100) / 100 : 0}% (1 of {m.must_days}), and on the days he came, the hours short of {hasHours ? `${m.hours_a_day} h a day` : 'the hours a day'} are cut as a % of the required hours{hasHours ? ` (${m.must_days} x ${m.hours_a_day} = ${hm(m.required_hours)} h)` : ''}.
+          {!hasHours && ' Set the hours a day below; until then only the missed-day cut applies.'}
+        </p>
+      </div>
+      <HoursADay cycleId={cycleId} employeeId={employeeId} value={m.hours_a_day} locked={locked} onSaved={onSaved} />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <Mini label={`Missed days of ${m.must_days}`} value={`${m.missed_days} → ${m.missed_cut_percent}%`} tone={m.missed_days ? 'text-red-600' : ''} />
+        <Mini label="Required hours" value={hasHours ? hm(m.required_hours) : 'Hours a day not set'} />
+        <Mini label="Hours short (days he came) → %" value={hasHours ? `${hm(m.short_hours)} → ${m.hours_cut_percent}%` : 'Not applied'} tone={hasHours && m.short_hours > 0 ? 'text-red-600' : 'text-muted-foreground'} />
+        <Mini label="Total cut" value={`${m.cut_percent}%`} tone={m.cut_percent > 0 ? 'text-red-600' : ''} />
+        <Mini label="Bonus before cut" value={formatCurrency(row.bonus_before_cut)} />
+        <Mini label="Cut → bonus paid" value={`-${formatCurrency(row.cut_amount)} → ${formatCurrency(row.bonus_amount)}`} />
+      </div>
+      {grid && <div className="overflow-x-auto">{grid}</div>}
+      {!grid && m.days && (
+        <div className="overflow-x-auto rounded-xl border bg-card">
+          <Table>
+            <TableHeader><TableRow><TableHead>Date</TableHead><TableHead className="text-right">Hours</TableHead><TableHead className="text-right">Counted</TableHead><TableHead className="text-right">Short</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {m.days.map((d) => (
+                <TableRow key={d.date}>
+                  <TableCell className="whitespace-nowrap">{fmt(d.date)}{d.missed && <span className="ml-2 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">Missed</span>}</TableCell>
+                  <TableCell className="text-right tabular-nums">{hm(d.hours)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{hm(d.counted_hours)}</TableCell>
+                  <TableCell className={`text-right tabular-nums ${d.short_hours > 0 ? 'text-red-600' : ''}`}>{d.short_hours > 0 ? hm(d.short_hours) : '-'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function BonusEmployeeView({ data, cycleId, employeeId, onSaved, grid }) {
   const navigate = useNavigate()
   const showMoney = useCanSeePayrollMoney()
   const row = data.pay_row
@@ -289,6 +361,7 @@ export function BonusEmployeeView({ data, cycleId, employeeId, onSaved }) {
             <Mini label="Total bonus" value={formatCurrency(row.bonus_amount)} />
             <Mini label="Days worked" value={`${row.days_worked} of ${row.days_in_cycle}`} />
           </div>
+          {row.must && <MustDays row={row} grid={grid} cycleId={cycleId} employeeId={employeeId} locked={c.status === 'paid'} onSaved={onSaved} />}
           <AttendanceBonus cycleId={cycleId} employeeId={employeeId} row={row} locked={c.status === 'paid'} onSaved={onSaved} />
           <BonusDays days={data.bonus?.days || []} top={row.top_days} />
         </div>

@@ -131,7 +131,7 @@ function PaySummary({ row }) {
         <Step label="Per hour charge" how={`Per day ÷ ${row.default_working_hours ?? '—'} hours a day`} value={hourly ? formatCurrency(row.hourly_rate) : '—'} />
         <Step label="Worked hours" how={hourly ? `${clockHours(row.actual_hours)} actual − ${clockHours(row.fine_hours)} late and short hours${row.blocked_overtime_hours > 0 ? ` (${clockHours(row.blocked_overtime_hours)} h past shifts with no overtime allowed not counted)` : ''}` : 'Actual hours − late and short hours'} value={hourly ? clockHours(row.worked_hours) : '—'} days={hourly ? hoursAsDays(row.worked_hours, row.default_working_hours) : null} />
         <Step label="Normal hours" how={hourly
-          ? `${clockHours(row.worked_hours)} worked − ${clockHours(row.grid_overtime_hours)} OT${row.moved_hours > 0 ? ` + ${clockHours(row.moved_hours)} from OT to meet the required ${clockHours(row.expected_hours)}` : ''}`
+          ? `${clockHours(row.worked_hours)} worked (after late and short) − ${clockHours(row.overtime_hours)} overtime paid${row.moved_hours > 0 ? `. ${clockHours(row.moved_hours)} of the ${clockHours(row.grid_overtime_hours)} OT is not paid as overtime: worked hours must first reach the required ${clockHours(row.expected_hours)}` : ''}`
           : 'Worked − OT (topped up from OT to the required hours when worked is above them)'} value={hourly ? clockHours(row.pay_hours) : '—'} days={hourly ? hoursAsDays(row.pay_hours, row.default_working_hours) : null} />
         <Step label="Salary for hours" how="Per hour × normal hours" value={hourly ? formatCurrency(row.salary_payable - row.overtime_pay) : '—'} />
         <Step label="Overtime paid" how={hourly ? `${clockHours(row.overtime_hours)} h${row.moved_hours > 0 ? ` (${clockHours(row.grid_overtime_hours)} OT − ${clockHours(row.moved_hours)} moved)` : ''} × ${formatCurrency(otRate)} (per hour + ${row.overtime_extra_percent}%)` : `OT left × (per hour + ${row.overtime_extra_percent}%)`} value={hourly ? formatCurrency(row.overtime_pay) : '—'} />
@@ -463,7 +463,12 @@ function FillMissedCheckouts({ cycleId, employeeId, onSaved }) {
 }
 
 /** The cycle as a grid, like the monthly register: a column per date, a row per figure. */
-function DayGrid({ rows, lastBills = [], from, to, onEdit, onWork, shortHours, showMoney }) {
+function DayGrid({ rows: allRows, lastBills = [], from, to, onEdit, onWork, shortHours, showMoney, mark = null }) {
+  // `mark` = { from, to }: only these days count (totals, summary); the other days are shown dimmed.
+  const inMark = (d) => !mark || (d >= mark.from && d <= mark.to)
+  const rows = mark ? allRows.filter((r) => inMark(r.date)) : allRows
+  const missedDay = (d) => Boolean(mark?.missed?.has(d))
+  const dim = (d) => (!inMark(d) ? 'bg-slate-200/70 text-muted-foreground' : missedDay(d) ? 'bg-red-100' : '')
   const dayRows = showMoney ? DAY_ROWS : DAY_ROWS.filter(([label]) => !MONEY_ROWS.has(label))
   const billByDate = new Map(lastBills.map((b) => [b.date, b]))
   // Shown even on dates with no attendance: a bill there points to a missed punch.
@@ -476,7 +481,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, onWork, shortHours, s
   const columns = []
   for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86400000) {
     const date = new Date(t).toISOString().slice(0, 10)
-    const found = rows.filter((r) => r.date === date)
+    const found = allRows.filter((r) => r.date === date)
     for (const [i, r] of (found.length ? found : [null]).entries()) columns.push({ key: `${date}-${i}`, date, r, first: i === 0, multi: found.length > 1, sunday: new Date(t).getUTCDay() === 0 })
   }
   const count = (kind) => rows.filter((r) => r.kind === kind).length
@@ -499,10 +504,12 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, onWork, shortHours, s
               {columns.map((c) => {
                 const d = new Date(`${c.date}T00:00:00Z`)
                 return (
-                  <th key={c.key} className={`p-0 font-semibold ${c.sunday ? 'bg-muted' : ''}`}>
+                  <th key={c.key} className={`p-0 font-semibold ${c.sunday ? 'bg-muted' : ''} ${dim(c.date)}`}>
                     <button type="button" disabled={!onEdit} onClick={() => onEdit(c)} title={c.r?.branch || undefined} aria-label={`Change attendance for ${day(c.date)}`} className="block w-full py-1 enabled:cursor-pointer enabled:hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       {d.getUTCDate()} {MONTHS[d.getUTCMonth()]}
                       <span className="block text-[9px] font-normal text-muted-foreground">{d.toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</span>
+                      {!inMark(c.date) && <span className="block text-[8px] font-normal uppercase">not counted</span>}
+                      {missedDay(c.date) && <span className="block text-[8px] font-bold uppercase text-red-600">missed</span>}
                       {c.multi && c.r?.branch && <span className="block truncate px-0.5 text-[9px] font-normal text-primary">{c.r.branch}</span>}
                     </button>
                   </th>
@@ -515,7 +522,7 @@ function DayGrid({ rows, lastBills = [], from, to, onEdit, onWork, shortHours, s
             {dayRows.map(([label, cell]) => (
               <tr key={label} className="group border-t">
                 <th className="sticky left-0 z-10 border-r-2 bg-card px-2 py-2 text-right text-xs font-normal group-hover:bg-blue-100 group-hover:font-semibold">{label}</th>
-                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums group-hover:bg-blue-100 ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : (c.first ? billCell(c.date) : '')}</td>)}
+                {columns.map((c) => <td key={c.key} onClick={onEdit && (() => onEdit(c))} className={`py-2 tabular-nums group-hover:bg-blue-100 ${dim(c.date)} ${DAY_TONE[c.r?.kind] || (c.sunday ? 'bg-muted' : '')} ${onEdit ? 'cursor-pointer hover:bg-primary/10' : ''}`}>{cell ? (c.r ? cell(c.r) : emptyCell(label, c.date)) : (c.first ? billCell(c.date) : '')}</td>)}
                 <td className="sticky right-0 z-10 bg-slate-100 py-2 text-xs font-semibold tabular-nums group-hover:bg-blue-100 shadow-[inset_1px_0_0_0_#94a3b8]">{rowTotal(label, rows, shortHours)}</td>
               </tr>
             ))}
@@ -568,7 +575,15 @@ export default function EmployeePayrollView() {
 
   if (data?.cycle.kind === 'bonus') {
     // The bonus also changes the net pay of the month it is added to.
-    return <BonusEmployeeView data={data} cycleId={cycleId} employeeId={employeeId} onSaved={() => { refresh(); qc.invalidateQueries({ queryKey: ['payroll-cycle'] }); qc.invalidateQueries({ queryKey: ['payroll-employee'] }) }} />
+    const must = data.pay_row?.must
+    return (
+      <>
+        <BonusEmployeeView data={data} cycleId={cycleId} employeeId={employeeId}
+          grid={must?.grid && <DayGrid showMoney={showMoney} shortHours={must.short_hours ?? 0} rows={must.grid.days || []} lastBills={must.grid.last_bills || []} from={data.cycle.period_start} to={data.cycle.period_end} mark={{ from: must.must_from, to: must.must_to, missed: new Set((must.days || []).filter((d) => d.missed).map((d) => d.date)) }} onWork={(date) => setWork(date)} />}
+          onSaved={() => { refresh(); qc.invalidateQueries({ queryKey: ['payroll-cycle'] }); qc.invalidateQueries({ queryKey: ['payroll-employee'] }) }} />
+        {work && <DayWorkDrawer employeeId={employeeId} name={data.employee.name} date={work} showMoney={showMoney} onClose={() => setWork(null)} />}
+      </>
+    )
   }
 
   return (
