@@ -334,7 +334,7 @@ function MustDays({ row, grid, cycleId, employeeId, locked, onSaved, after }) {
   )
 }
 
-export function BonusEmployeeView({ data, cycleId, employeeId, onSaved, grid }) {
+export function BonusEmployeeView({ data, cycleId, employeeId, onSaved, grid, onBack }) {
   const navigate = useNavigate()
   const showMoney = useCanSeePayrollMoney()
   const row = data.pay_row
@@ -342,7 +342,7 @@ export function BonusEmployeeView({ data, cycleId, employeeId, onSaved, grid }) 
   return (
     <div className="space-y-5">
       <div className="flex items-start gap-3">
-        <Button variant="ghost" size="icon" aria-label="Back to the bonus cycle" onClick={() => navigate(`/payroll/cycle/${cycleId}`)}><ArrowLeft className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" aria-label="Back to the bonus cycle" onClick={onBack || (() => navigate(`/payroll/cycle/${cycleId}`))}><ArrowLeft className="h-4 w-4" /></Button>
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{data.employee.name}{data.employee.code ? <span className="ml-2 text-sm font-normal text-muted-foreground">{data.employee.code}</span> : null}</h1>
           <p className="text-sm text-gray-500">{c.name} (bonus) · {fmt(c.period_start)} to {fmt(c.period_end)}{c.parent_name ? ` · added to ${c.parent_name}` : ''}</p>

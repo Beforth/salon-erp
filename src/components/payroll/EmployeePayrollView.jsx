@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import StaffReportButton from '@/components/payroll/StaffReport'
@@ -557,6 +557,9 @@ function DayGrid({ rows: allRows, lastBills = [], from, to, onEdit, onWork, shor
 export default function EmployeePayrollView() {
   const { id: cycleId, employeeId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  // Back goes to the page it came from (the cycle list on the same page number); a direct link falls back to the cycle.
+  const goBack = () => (location.key !== 'default' ? navigate(-1) : navigate(`/payroll/cycle/${cycleId}`))
   const onChanged = () => qc.invalidateQueries({ queryKey: ['payroll-cycle', cycleId] })
   const { data, isLoading, error } = useQuery({ queryKey: ['payroll-employee', cycleId, employeeId], queryFn: () => payrollService.getEmployee(cycleId, employeeId).then((r) => r.data) })
   const qc = useQueryClient()
@@ -585,7 +588,7 @@ export default function EmployeePayrollView() {
     const must = data.pay_row?.must
     return (
       <>
-        <BonusEmployeeView data={data} cycleId={cycleId} employeeId={employeeId}
+        <BonusEmployeeView data={data} cycleId={cycleId} employeeId={employeeId} onBack={goBack}
           grid={must?.grid && <DayGrid showMoney={showMoney} shortHours={must.short_hours ?? 0} rows={must.grid.days || []} lastBills={must.grid.last_bills || []} from={data.cycle.period_start} to={data.cycle.period_end} mark={{ from: must.must_from, to: must.must_to, missed: new Set((must.days || []).filter((d) => d.missed).map((d) => d.date)) }} onWork={(date) => setWork(date)} />}
           onSaved={() => { refresh(); qc.invalidateQueries({ queryKey: ['payroll-cycle'] }); qc.invalidateQueries({ queryKey: ['payroll-employee'] }) }} />
         {work && <DayWorkDrawer employeeId={employeeId} name={data.employee.name} date={work} showMoney={showMoney} onClose={() => setWork(null)} />}
@@ -596,7 +599,7 @@ export default function EmployeePayrollView() {
   return (
     <div className="space-y-5">
       <div className="flex items-start gap-3">
-        <Button variant="ghost" size="icon" aria-label="Back to the pay cycle" onClick={() => navigate(`/payroll/cycle/${cycleId}`)}><ArrowLeft className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" aria-label="Back to the pay cycle" onClick={goBack}><ArrowLeft className="h-4 w-4" /></Button>
         <div>
           <h1 className="text-2xl font-bold text-gray-900">{data ? data.employee.name : 'Employee'}{data?.employee.code ? <span className="ml-2 text-sm font-normal text-muted-foreground">{data.employee.code}</span> : null}</h1>
           {data && <p className="text-sm text-gray-500">{data.cycle.name} · {short(data.cycle.period_start)} to {short(data.cycle.period_end)}</p>}
