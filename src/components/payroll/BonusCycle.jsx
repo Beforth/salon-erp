@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide, Banknote, CalendarCheck, Download, Eye, Gift, Link2, Pencil, Search, Users } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowLeft, ArrowUpNarrowWide, Banknote, CalendarCheck, Download, Eye, Gift, Link2, Pencil, Plus, Search, Trash2, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -12,6 +12,7 @@ import EditCycleDialog from '@/components/payroll/EditCycleDialog'
 import StaffReportButton from '@/components/payroll/StaffReport'
 import { payrollService } from '@/services/payroll.service'
 import { formatCurrency } from '@/lib/utils'
+import { clockHours } from '@/lib/attendanceGrid'
 import { useCanSeePayrollMoney } from '@/lib/permissions'
 
 const errText = (e) => e?.response?.data?.error?.message || e?.message || 'Something went wrong'
@@ -86,7 +87,7 @@ export function BonusCycleView({ data }) {
   const paged = usePaged(rows, 10, 'page')
   const open = (e) => navigate(`/payroll/cycle/${c.id}/employee/${e.employee_id}`)
   const refresh = () => { qc.invalidateQueries({ queryKey: ['payroll-cycle'] }); qc.invalidateQueries({ queryKey: ['payroll-employee'] }) }
-  const headers = ['Employee', 'Days worked', 'Best days', ...(showMoney ? ['Incentive (best days)', 'Full months', 'Attendance bonus', ...(c.must_from ? ['Cut'] : []), 'Total bonus'] : []), '']
+  const headers = ['Employee', 'Days worked', 'Best days', ...(showMoney ? ['Incentive (best days)', 'Full months', 'Attendance bonus', ...(c.must_from ? ['Hours bonus'] : []), 'Extra', ...(c.must_from ? ['Cut'] : []), 'Total bonus'] : []), '']
 
   return (
     <div className="space-y-5">
@@ -118,6 +119,8 @@ export function BonusCycleView({ data }) {
           <Stat icon={Banknote} tone="bg-purple-100 text-purple-600" value={formatCurrency(t.net_pay)} label="Total bonus" />
           <Stat icon={Gift} tone="bg-emerald-100 text-emerald-600" value={formatCurrency(t.incentive_bonus)} label={`Incentive of the best ${c.top_days} days`} />
           <Stat icon={CalendarCheck} tone="bg-amber-100 text-amber-600" value={formatCurrency(t.attendance_bonus)} label="Full-attendance bonus" />
+          {t.hours_bonus > 0 && <Stat icon={CalendarCheck} tone="bg-sky-100 text-sky-600" value={formatCurrency(t.hours_bonus)} label="Hours bonus" />}
+          {t.extra_bonus > 0 && <Stat icon={Gift} tone="bg-fuchsia-100 text-fuchsia-600" value={formatCurrency(t.extra_bonus)} label="Extra bonuses" />}
         </>}
       </div>
 
@@ -144,6 +147,8 @@ export function BonusCycleView({ data }) {
                       <TableCell className="text-right tabular-nums text-emerald-700">{e.incentive_bonus ? formatCurrency(e.incentive_bonus) : '-'}</TableCell>
                       <TableCell className="text-right tabular-nums">{e.attendance_months || '-'}</TableCell>
                       <TableCell className="text-right tabular-nums text-emerald-700">{e.attendance_bonus ? formatCurrency(e.attendance_bonus) : '-'}</TableCell>
+                      {c.must_from && <TableCell className="text-right tabular-nums text-emerald-700" title={e.hours_bonus ? `${clockHours(e.hours_used)} h × ${formatCurrency(e.hours_rate)}` : undefined}>{e.hours_bonus ? formatCurrency(e.hours_bonus) : '-'}</TableCell>}
+                      <TableCell className="text-right tabular-nums text-emerald-700" title={(e.extra_items || []).map((i) => `${i.label}: ${formatCurrency(i.amount)}`).join('\n') || undefined}>{e.extra_bonus ? formatCurrency(e.extra_bonus) : '-'}</TableCell>
                       {c.must_from && <TableCell className="text-right tabular-nums text-red-600" title={e.must ? `${e.must.short_hours ?? 0} h short of ${e.must.required_hours ?? 0} h` : undefined}>{e.cut_percent > 0 ? `${e.cut_percent}% · -${formatCurrency(e.cut_amount)}` : '-'}</TableCell>}
                       <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(e.bonus_amount)}</TableCell>
                     </>}
@@ -196,6 +201,89 @@ function AttendanceBonus({ cycleId, employeeId, row, locked, onSaved }) {
         <p className="basis-full text-sm">
           {m || 0} month{m === 1 ? '' : 's'} × {formatCurrency(p)} = <b className="tabular-nums text-emerald-700">{formatCurrency(r2((m || 0) * p))}</b>
         </p>
+      </form>
+    </section>
+  )
+}
+
+/** Pay for the hours present in the compulsory days: hours x rate an hour. The hours start as the real ones and can be changed (e.g. reduced). */
+function HoursBonus({ cycleId, employeeId, row, locked, onSaved }) {
+  const actual = row.hours_actual ?? 0
+  const [hours, setHours] = useState('')
+  const [rate, setRate] = useState('')
+  useEffect(() => {
+    setHours(String(row.hours_used ?? actual))
+    setRate(row.hours_rate ? String(row.hours_rate) : '')
+  }, [row.hours_used, row.hours_rate, actual])
+  const h = hours === '' ? 0 : Number(hours)
+  const r = rate === '' ? 0 : Number(rate)
+  const invalid = !Number.isFinite(h) || h < 0 || !Number.isFinite(r) || r < 0
+  const changed = !invalid && r2(h) !== r2(actual)
+  const save = useMutation({
+    mutationFn: () => payrollService.saveHoursBonus(cycleId, employeeId, { hours: changed ? r2(h) : null, rate: r || null }),
+    onSuccess: () => { toast.success('Hours bonus saved'); onSaved() },
+    onError: (e) => toast.error(errText(e)),
+  })
+  return (
+    <section className="space-y-2">
+      <div>
+        <h3 className="text-sm font-semibold">Hours bonus</h3>
+        <p className="text-xs text-muted-foreground">Hours present in the compulsory days ({fmt(row.must.must_from)} to {fmt(row.must.must_to)}) × amount an hour. You can change the hours, for example to reduce them. It is paid in full and is not reduced by the compulsory-days cut.</p>
+      </div>
+      <form className="flex flex-wrap items-end gap-3 rounded-lg border px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (!invalid && !locked) save.mutate() }}>
+        <label className="text-xs">Hours
+          <Input type="number" min="0" step="0.01" className="mt-1 h-8 w-28" value={hours} placeholder="0" disabled={locked} onChange={(e) => setHours(e.target.value)} />
+        </label>
+        <label className="text-xs">Amount an hour (₹)
+          <Input type="number" min="0" step="1" className="mt-1 h-8 w-28" value={rate} placeholder="0" disabled={locked} onChange={(e) => setRate(e.target.value)} />
+        </label>
+        <Button type="submit" size="sm" disabled={invalid || locked || save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+        {changed && <Button type="button" size="sm" variant="ghost" disabled={locked} onClick={() => setHours(String(actual))}>Use real hours</Button>}
+        <p className="basis-full text-sm">
+          {clockHours(h)} h × {formatCurrency(r)} = <b className="tabular-nums text-emerald-700">{formatCurrency(r2(h * r))}</b>
+          <span className="ml-2 text-xs text-muted-foreground">Real hours present: {clockHours(actual)}{changed ? ' (changed)' : ''}</span>
+        </p>
+      </form>
+    </section>
+  )
+}
+
+/** Any number of extra amounts (label + amount) the owner adds for this person. Paid in full, not reduced by the compulsory-days cut. */
+function ExtraBonuses({ cycleId, employeeId, row, locked, onSaved }) {
+  const [items, setItems] = useState([])
+  useEffect(() => { setItems((row.extra_items || []).map((i) => ({ label: i.label, amount: String(i.amount) }))) }, [row.extra_items])
+  const set = (i, k, v) => setItems((list) => list.map((x, n) => (n === i ? { ...x, [k]: v } : x)))
+  const total = r2(items.reduce((n, i) => n + (Number(i.amount) || 0), 0))
+  const invalid = items.some((i) => !i.label.trim() || i.amount === '' || !(Number(i.amount) >= 0))
+  const save = useMutation({
+    mutationFn: () => payrollService.saveExtraBonuses(cycleId, employeeId, { items: items.map((i) => ({ label: i.label.trim(), amount: Number(i.amount) })) }),
+    onSuccess: () => { toast.success('Extra bonuses saved'); onSaved() },
+    onError: (e) => toast.error(errText(e)),
+  })
+  return (
+    <section className="space-y-2">
+      <div>
+        <h3 className="text-sm font-semibold">Extra bonuses</h3>
+        <p className="text-xs text-muted-foreground">Add any amounts you want to give this person, each with a name (festival, top seller…). They are paid in full and are not reduced by the compulsory-days cut.</p>
+      </div>
+      <form className="space-y-2 rounded-lg border px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (!invalid && !locked) save.mutate() }}>
+        {items.length === 0 && <p className="text-sm text-muted-foreground">No extra bonuses.</p>}
+        {items.map((i, n) => (
+          <div key={n} className="flex items-end gap-3">
+            <label className="flex-1 text-xs">Name
+              <Input className="mt-1 h-8" maxLength={80} value={i.label} placeholder="e.g. Festival bonus" disabled={locked} onChange={(e) => set(n, 'label', e.target.value)} />
+            </label>
+            <label className="text-xs">Amount (₹)
+              <Input type="number" min="0" step="1" className="mt-1 h-8 w-32" value={i.amount} placeholder="0" disabled={locked} onChange={(e) => set(n, 'amount', e.target.value)} />
+            </label>
+            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Remove" disabled={locked} onClick={() => setItems((list) => list.filter((_, x) => x !== n))}><Trash2 className="h-4 w-4" /></Button>
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="button" size="sm" variant="outline" disabled={locked || items.length >= 20} onClick={() => setItems((list) => [...list, { label: '', amount: '' }])}><Plus className="mr-1 h-3.5 w-3.5" />Add extra</Button>
+          <Button type="submit" size="sm" disabled={invalid || locked || save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+          <p className="ml-auto text-sm">Total extra <b className="tabular-nums text-emerald-700">{formatCurrency(total)}</b></p>
+        </div>
       </form>
     </section>
   )
@@ -359,11 +447,19 @@ export function BonusEmployeeView({ data, cycleId, employeeId, onSaved, grid, on
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Mini label={`Incentive of best ${row.top_days} days`} value={formatCurrency(row.incentive_bonus)} tone="text-emerald-700" />
             <Mini label="Full-attendance bonus" value={formatCurrency(row.attendance_bonus)} tone="text-emerald-700" />
+            {row.hours_bonus > 0 && <Mini label="Hours bonus" value={formatCurrency(row.hours_bonus)} tone="text-emerald-700" />}
+            {row.extra_bonus > 0 && <Mini label="Extra bonuses" value={formatCurrency(row.extra_bonus)} tone="text-emerald-700" />}
             <Mini label="Total bonus" value={formatCurrency(row.bonus_amount)} />
             <Mini label="Days worked" value={`${row.days_worked} of ${row.days_in_cycle}`} />
           </div>
           {(() => {
-            const attendance = <AttendanceBonus cycleId={cycleId} employeeId={employeeId} row={row} locked={c.status === 'paid'} onSaved={onSaved} />
+            const attendance = (
+              <>
+                <AttendanceBonus cycleId={cycleId} employeeId={employeeId} row={row} locked={c.status === 'paid'} onSaved={onSaved} />
+                {row.must && <HoursBonus cycleId={cycleId} employeeId={employeeId} row={row} locked={c.status === 'paid'} onSaved={onSaved} />}
+                <ExtraBonuses cycleId={cycleId} employeeId={employeeId} row={row} locked={c.status === 'paid'} onSaved={onSaved} />
+              </>
+            )
             // The full-attendance box sits right under Hours a day; with no compulsory days it stands alone.
             return row.must
               ? <MustDays row={row} grid={grid} cycleId={cycleId} employeeId={employeeId} locked={c.status === 'paid'} onSaved={onSaved} after={attendance} />

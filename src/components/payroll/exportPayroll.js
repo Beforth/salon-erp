@@ -32,6 +32,8 @@ function personPage(e) {
     ...(e.bonuses || []).map((b) => [
       line(`Bonus: ${b.name} · incentive`, b.incentive_bonus, '+'),
       b.attendance_bonus > 0 ? line(`Bonus: ${b.name} · full attendance`, b.attendance_bonus, '+') : '',
+      ...(b.hours_bonus > 0 ? [line(`Bonus: ${b.name} · hours (${hrs(b.hours_used)} h × ${formatCurrency(b.hours_rate)})`, b.hours_bonus, '+')] : []),
+      ...(b.extra_items || []).filter((i) => i.amount > 0).map((i) => line(`Bonus: ${b.name} · ${i.label}`, i.amount, '+')),
       b.cut_amount > 0 ? line(`Bonus cut: ${b.name} · ${b.cut_percent}%`, b.cut_amount, '-') : '',
     ].join('')),
     line('Unpaid expenses owed', e.expenses_due, '+'),
@@ -109,6 +111,8 @@ function bonusHtml({ cycle: c }, employees, showMoney) {
       ['Incentive (best days)', (e) => money(e.incentive_bonus), 'incentive_bonus'],
       ['Full months', (e) => e.attendance_months || '-'],
       ['Attendance bonus', (e) => money(e.attendance_bonus), 'attendance_bonus'],
+      ...(cut ? [['Hours bonus', (e) => (e.hours_bonus ? `${money(e.hours_bonus)}<small>${hrs(e.hours_used)} h × ${formatCurrency(e.hours_rate)}</small>` : '-'), 'hours_bonus']] : []),
+      ['Extra', (e) => money(e.extra_bonus), 'extra_bonus'],
       ...(cut ? [['Cut', (e) => (e.cut_percent > 0 ? `${e.cut_percent}% · -${formatCurrency(e.cut_amount)}` : '-'), 'cut_amount']] : []),
       ['Total bonus', (e) => `<b>${money(e.bonus_amount)}</b>`, 'bonus_amount'],
     ] : []),

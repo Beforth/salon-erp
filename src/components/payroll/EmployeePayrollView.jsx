@@ -147,6 +147,8 @@ function PaySummary({ row }) {
           <div key={b.cycle_id}>
             <Line label={`Bonus: ${b.name} · incentive`} value={b.incentive_bonus} sign="+" />
             {b.attendance_bonus > 0 && <Line label={`Bonus: ${b.name} · full attendance`} value={b.attendance_bonus} sign="+" />}
+            {b.hours_bonus > 0 && <Line label={`Bonus: ${b.name} · hours (${clockHours(b.hours_used)} h × ${formatCurrency(b.hours_rate)})`} value={b.hours_bonus} sign="+" />}
+            {(b.extra_items || []).filter((i) => i.amount > 0).map((i, n) => <Line key={n} label={`Bonus: ${b.name} · ${i.label}`} value={i.amount} sign="+" />)}
             {b.cut_amount > 0 && <Line label={`Bonus cut: ${b.name} · ${b.cut_percent}% (${b.missed_days} missed day${b.missed_days === 1 ? '' : 's'} ${b.missed_cut_percent}%${b.hours_cut_percent > 0 ? ` + short hours ${clockHours(b.short_hours)} h ${b.hours_cut_percent}%` : ''})`} value={b.cut_amount} sign="-" />}
           </div>
         ))}
