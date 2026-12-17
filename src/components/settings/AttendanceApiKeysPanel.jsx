@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge'
 import { Key, Plus, Trash2, Loader2, Copy, Check } from 'lucide-react'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
+import WebhookLogPanel from '@/components/settings/WebhookLogPanel'
 
 export default function AttendanceApiKeysPanel() {
   const queryClient = useQueryClient()
@@ -261,6 +262,7 @@ export default function AttendanceApiKeysPanel() {
           )}
         </CardContent>
       </Card>
+      <WebhookLogPanel />
     </div>
   )
 }
