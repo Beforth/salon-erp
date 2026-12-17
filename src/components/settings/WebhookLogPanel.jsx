@@ -10,6 +10,8 @@ import { attendanceApiKeyService } from '@/services/attendanceApiKey.service'
 const PAGE = 10
 const OUTCOMES = [['', 'All'], ['recorded', 'Recorded'], ['orphan', 'Employee not found'], ['rejected', 'Rejected'], ['error', 'Error']]
 const TONE = { recorded: 'bg-emerald-100 text-emerald-700', orphan: 'bg-amber-100 text-amber-700', rejected: 'bg-red-100 text-red-700', error: 'bg-red-100 text-red-700' }
+const WHY = { unknown_employee: 'Employee not found', no_branch: 'Employee has no branch' }
+const whyOf = (r) => (r.outcome === 'orphan' ? WHY[r.response?.data?.orphanReason] || r.response?.data?.orphanReason || 'Not matched' : r.outcome)
 const when = (v) => new Date(v).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })
 
 /** Every punch that came in from the device or webhook: what was sent, what we answered, and why it was refused. */
@@ -57,7 +59,8 @@ export default function WebhookLogPanel() {
                   <TableRow className="cursor-pointer" onClick={() => setOpen(open === r.id ? null : r.id)}>
                     <TableCell className="whitespace-nowrap text-sm">{when(r.receivedAt)}</TableCell>
                     <TableCell className="text-sm">{r.employeeCode || '-'}</TableCell>
-                    <TableCell><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${TONE[r.outcome] || ''}`}>{r.outcome === 'orphan' ? 'Employee not found' : r.outcome}</span>{r.error && <span className="ml-2 text-xs text-red-600">{r.error}</span>}</TableCell>
+                    <TableCell><span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${TONE[r.outcome] || ''}`}>{whyOf(r)}</span>{r.error && <span className="ml-2 text-xs text-red-600">{r.error}</span>}
+                      {!r.error && Array.isArray(r.steps) && r.steps.find((s) => !s.ok) && r.outcome !== 'recorded' && <span className="ml-2 text-xs text-red-600">stopped at: {r.steps.filter((s) => !s.ok).slice(-1)[0].step}</span>}</TableCell>
                     <TableCell className="text-sm tabular-nums">{r.statusCode}</TableCell>
                     <TableCell className="text-sm">{r.apiKeyName || '-'}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">{r.ip || '-'}</TableCell>
@@ -66,6 +69,15 @@ export default function WebhookLogPanel() {
                   {open === r.id && (
                     <TableRow>
                       <TableCell colSpan={7} className="bg-muted/30">
+                        {Array.isArray(r.steps) && r.steps.length > 0 && (
+                          <ol className="mb-3 space-y-0.5 text-xs">
+                            {r.steps.map((s, i) => (
+                              <li key={i} className={s.ok ? 'text-emerald-700' : 'font-medium text-red-600'}>
+                                <span className="mr-1">{s.ok ? '✓' : '✗'}</span><b>{s.step}</b>{s.detail ? <span className="font-normal text-foreground/80"> — {s.detail}</span> : null}
+                              </li>
+                            ))}
+                          </ol>
+                        )}
                         <div className="grid gap-3 text-xs md:grid-cols-2">
                           <div><p className="mb-1 font-semibold">Sent</p><pre className="overflow-auto whitespace-pre-wrap rounded border bg-background p-2">{JSON.stringify(r.request, null, 2)}</pre></div>
                           <div><p className="mb-1 font-semibold">Answered ({r.endpoint})</p><pre className="overflow-auto whitespace-pre-wrap rounded border bg-background p-2">{JSON.stringify(r.response, null, 2)}</pre>{r.userAgent && <p className="mt-1 text-muted-foreground">{r.userAgent}</p>}</div>
