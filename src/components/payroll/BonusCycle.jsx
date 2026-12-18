@@ -228,7 +228,7 @@ function HoursBonus({ cycleId, employeeId, row, locked, onSaved }) {
     <section className="space-y-2">
       <div>
         <h3 className="text-sm font-semibold">Hours bonus</h3>
-        <p className="text-xs text-muted-foreground">Hours present in the compulsory days ({fmt(row.must.must_from)} to {fmt(row.must.must_to)}) × amount an hour. You can change the hours, for example to reduce them. It is paid in full and is not reduced by the compulsory-days cut.</p>
+        <p className="text-xs text-muted-foreground">Hours present in the compulsory days, from check-in to check-out less break (the "Hours – break" row) ({fmt(row.must.must_from)} to {fmt(row.must.must_to)}) × amount an hour. You can change the hours, for example to reduce them. The compulsory-days cut is taken from the total bonus, this included.</p>
       </div>
       <form className="flex flex-wrap items-end gap-3 rounded-lg border px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (!invalid && !locked) save.mutate() }}>
         <label className="text-xs">Hours
@@ -248,7 +248,7 @@ function HoursBonus({ cycleId, employeeId, row, locked, onSaved }) {
   )
 }
 
-/** Any number of extra amounts (label + amount) the owner adds for this person. Paid in full, not reduced by the compulsory-days cut. */
+/** Any number of extra amounts (label + amount) the owner adds for this person. The compulsory-days cut applies to them too. */
 function ExtraBonuses({ cycleId, employeeId, row, locked, onSaved }) {
   const [items, setItems] = useState([])
   useEffect(() => { setItems((row.extra_items || []).map((i) => ({ label: i.label, amount: String(i.amount) }))) }, [row.extra_items])
@@ -264,7 +264,7 @@ function ExtraBonuses({ cycleId, employeeId, row, locked, onSaved }) {
     <section className="space-y-2">
       <div>
         <h3 className="text-sm font-semibold">Extra bonuses</h3>
-        <p className="text-xs text-muted-foreground">Add any amounts you want to give this person, each with a name (festival, top seller…). They are paid in full and are not reduced by the compulsory-days cut.</p>
+        <p className="text-xs text-muted-foreground">Add any amounts you want to give this person, each with a name (festival, top seller…). The compulsory-days cut is taken from the total bonus, these included.</p>
       </div>
       <form className="space-y-2 rounded-lg border px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (!invalid && !locked) save.mutate() }}>
         {items.length === 0 && <p className="text-sm text-muted-foreground">No extra bonuses.</p>}
@@ -401,7 +401,7 @@ function MustDays({ row, grid, cycleId, employeeId, locked, onSaved, after }) {
         <Mini label="Required hours" value={hasHours ? hm(m.required_hours) : 'Hours a day not set'} />
         <Mini label="Hours short (days he came) → %" value={hasHours ? `${hm(m.short_hours)} → ${m.hours_cut_percent}%` : 'Not applied'} tone={hasHours && m.short_hours > 0 ? 'text-red-600' : 'text-muted-foreground'} />
         <Mini label="Total cut" value={`${m.cut_percent}%`} tone={m.cut_percent > 0 ? 'text-red-600' : ''} />
-        <Mini label="Bonus before cut" value={formatCurrency(row.bonus_before_cut)} />
+        <Mini label="Bonus before cut (all parts)" value={formatCurrency(row.bonus_before_cut)} />
         <Mini label="Cut → bonus paid" value={`-${formatCurrency(row.cut_amount)} → ${formatCurrency(row.bonus_amount)}`} />
       </div>
       {grid && <div className="overflow-x-auto">{grid}</div>}
