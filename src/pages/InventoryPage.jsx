@@ -37,10 +37,13 @@ import {
   Minus,
   Plus,
   Printer,
+  Scale,
+  ScanLine,
   Trash2,
   Warehouse,
 } from 'lucide-react'
 import TakeInUseModal from '@/components/modals/TakeInUseModal'
+import ContainerCheckDialog from '@/components/modals/ContainerCheckDialog'
 import BarcodeImage from '@/components/BarcodeImage'
 import { printOpenBottleLabel, DEFAULT_LABEL_SIZE } from '@/lib/barcodePrint'
 import { SearchableSelect } from '@/components/ui/searchable-select'
@@ -87,8 +90,10 @@ function InventoryPage() {
   const [showAdjustModal, setShowAdjustModal] = useState(false)
   const [adjustData, setAdjustData] = useState(emptyAdjustData)
   const [showTakeInUseModal, setShowTakeInUseModal] = useState(false)
+  const [takeInUseWithCamera, setTakeInUseWithCamera] = useState(false)
   const [inUseBranchId, setInUseBranchId] = useState(user?.branchId || '')
   const [viewInUseContainer, setViewInUseContainer] = useState(null)
+  const [checkContainer, setCheckContainer] = useState(null)
 
   const { data: inUseDetailData, isLoading: loadingInUseDetail } = useQuery({
     queryKey: ['bottle-lifecycle-detail', viewInUseContainer?.open_container_id],
@@ -238,7 +243,9 @@ function InventoryPage() {
       discardBottleMutation.mutate(c.open_container_id)
     }
   }
-  const openTakeInUse = () => { if (inUseBranchId) setShowTakeInUseModal(true) }
+  const openTakeInUse = () => { if (inUseBranchId) { setTakeInUseWithCamera(false); setShowTakeInUseModal(true) } }
+  // Phone flow: open straight on the camera, scan the sticker, confirm.
+  const scanTakeInUse = () => { if (inUseBranchId) { setTakeInUseWithCamera(true); setShowTakeInUseModal(true) } }
   const addKey = 'ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground'
 
   const tabs = (
@@ -355,6 +362,16 @@ function InventoryPage() {
         open={showTakeInUseModal}
         onOpenChange={setShowTakeInUseModal}
         defaultBranchId={inUseBranchId}
+        startWithCamera={takeInUseWithCamera}
+      />
+
+      <ContainerCheckDialog
+        container={checkContainer}
+        onOpenChange={(open) => { if (!open) setCheckContainer(null) }}
+        onSaved={(updated) => {
+          // Keep an open detail window in step with the new remaining amount.
+          setViewInUseContainer((v) => (v && v.open_container_id === updated?.open_container_id ? { ...v, ...updated } : v))
+        }}
       />
 
       <Dialog open={!!viewInUseContainer} onOpenChange={(open) => { if (!open) setViewInUseContainer(null) }}>
@@ -398,6 +415,7 @@ function InventoryPage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>When</TableHead>
+                        <TableHead>Bill</TableHead>
                         <TableHead>Service</TableHead>
                         <TableHead className="text-right">Amount</TableHead>
                       </TableRow>
@@ -406,6 +424,7 @@ function InventoryPage() {
                       {inUseDetail.usage_log.map((log) => (
                         <TableRow key={log.log_id}>
                           <TableCell className="text-xs whitespace-nowrap">{formatDateTime(log.used_at)}</TableCell>
+                          <TableCell className="font-mono text-xs whitespace-nowrap">{log.bill_number || '—'}</TableCell>
                           <TableCell className="text-sm">{log.service_name || log.item_name || '—'}</TableCell>
                           <TableCell className="text-right font-mono text-sm">{log.amount} {log.unit}</TableCell>
                         </TableRow>
@@ -416,7 +435,51 @@ function InventoryPage() {
               ) : (
                 <p className="text-sm text-gray-400 italic text-center">No service usage recorded yet.</p>
               )}
-              <div className="flex justify-center">
+              {(inUseDetail?.checks || []).length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between">
+                    <p className="text-sm font-medium text-gray-800">Expected vs actual</p>
+                    {inUseDetail.measured_loss !== 0 && (
+                      <p className={`text-xs font-medium ${inUseDetail.measured_loss > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                        {inUseDetail.measured_loss > 0 ? 'Lost' : 'Gained'} {Math.abs(inUseDetail.measured_loss)} {viewInUseContainer.volume_unit} in total
+                      </p>
+                    )}
+                  </div>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>When</TableHead>
+                        <TableHead className="text-right">Expected</TableHead>
+                        <TableHead className="text-right">Actual</TableHead>
+                        <TableHead className="text-right">Difference</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {inUseDetail.checks.map((ch) => (
+                        <TableRow key={ch.check_id}>
+                          <TableCell className="text-xs whitespace-nowrap">
+                            {formatDateTime(ch.checked_at)}
+                            {ch.checked_by_name && <span className="block text-gray-400">by {ch.checked_by_name}</span>}
+                            {ch.notes && <span className="block text-gray-500">{ch.notes}</span>}
+                          </TableCell>
+                          <TableCell className="text-right font-mono text-sm">{ch.expected_volume} {ch.unit}</TableCell>
+                          <TableCell className="text-right font-mono text-sm">{ch.actual_volume} {ch.unit}</TableCell>
+                          <TableCell className={`text-right font-mono text-sm ${ch.difference > 0 ? 'text-rose-600' : ch.difference < 0 ? 'text-emerald-700' : ''}`}>
+                            {ch.difference > 0 ? '−' : ch.difference < 0 ? '+' : ''}{Math.abs(ch.difference)} {ch.unit}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+              <div className="flex justify-center gap-2">
+                {viewInUseContainer.status !== 'empty' && viewInUseContainer.status !== 'discarded' && (
+                  <Button variant="outline" size="sm" onClick={() => setCheckContainer(viewInUseContainer)}>
+                    <Scale className="h-4 w-4 mr-1" />
+                    Record actual
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -445,9 +508,14 @@ function InventoryPage() {
         title="Inventory Control"
         subtitle="Products in use: stock is in pieces; usage is tracked in ml/g per product. Take a piece in use, stick the barcode on it, and service recipes deduct from here."
         headerActions={
-          <Button size="sm" onClick={openTakeInUse} disabled={!inUseBranchId}>
-            <Plus className="mr-1.5 h-4 w-4" />Take in use<Kbd className={addKey}>a</Kbd>
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={scanTakeInUse} disabled={!inUseBranchId}>
+              <ScanLine className="mr-1.5 h-4 w-4" />Scan
+            </Button>
+            <Button size="sm" onClick={openTakeInUse} disabled={!inUseBranchId}>
+              <Plus className="mr-1.5 h-4 w-4" />Take in use<Kbd className={addKey}>a</Kbd>
+            </Button>
+          </div>
         }
         tabs={tabs}
         filters={
@@ -483,6 +551,19 @@ function InventoryPage() {
             ),
           },
           {
+            header: 'Expected vs actual', className: 'whitespace-nowrap',
+            cell: (c) => (c.last_check ? (
+              <span title={`Measured ${formatDateTime(c.last_check.checked_at)}${c.last_check.checked_by_name ? ` by ${c.last_check.checked_by_name}` : ''}`}>
+                <span className="font-mono text-xs text-gray-600">{c.last_check.expected_volume} → {c.last_check.actual_volume} {c.last_check.unit}</span>
+                {c.last_check.difference !== 0 && (
+                  <span className={`ml-1 text-xs font-semibold ${c.last_check.difference > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                    ({c.last_check.difference > 0 ? '−' : '+'}{Math.abs(c.last_check.difference)})
+                  </span>
+                )}
+              </span>
+            ) : <span className="text-xs text-gray-400">Not measured</span>),
+          },
+          {
             header: 'In use since', className: 'whitespace-nowrap text-gray-500',
             cell: (c) => (
               <>
@@ -495,6 +576,9 @@ function InventoryPage() {
             header: 'Actions', className: 'text-right', actions: true, wrap: true,
             cell: (c) => (
               <div className="flex justify-end gap-1">
+                <Button variant="ghost" size="sm" title="Record actual amount left" aria-label="Record actual amount left" onClick={() => setCheckContainer(c)}>
+                  <Scale className="h-4 w-4" />
+                </Button>
                 {c.barcode && (
                   <Button variant="ghost" size="sm" title="Print label" aria-label="Print label" onClick={() => printLabel(c)}>
                     <Printer className="h-4 w-4" />
@@ -516,6 +600,7 @@ function InventoryPage() {
         onOpen={(c) => { if (c.barcode) setViewInUseContainer(c) }}
         actions={{
           p: { run: (c) => printLabel(c), label: 'print label', when: (c) => !!c.barcode },
+          m: { run: (c) => setCheckContainer(c), label: 'record actual' },
           x: { run: discardBottle, label: 'discard' },
         }}
         global={{

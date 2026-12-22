@@ -155,6 +155,9 @@ function PaySummary({ row }) {
         <Line label="Unpaid expenses owed" value={row.expenses_due} sign="+" />
         <Line label="Late fine" value={row.late_amount} sign="-" />
         {row.short_amount > 0 && <Line label="Shift completion fine" value={row.short_amount} sign="-" />}
+        {(row.fines || []).map((f) => (
+          <Line key={f.id} label={`Fine: ${f.type} (${f.date})${f.notes ? ` · ${f.notes}` : ''}`} value={f.amount} sign="-" />
+        ))}
         <Line label="Advances deducted" value={row.advance_deduction} sign="-" />
         <Line label="Net to give" value={row.net_pay} strong />
       </div>

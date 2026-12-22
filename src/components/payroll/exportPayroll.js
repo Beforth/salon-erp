@@ -39,6 +39,7 @@ function personPage(e) {
     line('Unpaid expenses owed', e.expenses_due, '+'),
     line('Late fine', e.late_amount, '-'),
     e.short_amount > 0 ? line('Shift completion fine', e.short_amount, '-') : '',
+    ...(e.fines || []).map((f) => line(`Fine: ${f.type} (${f.date})`, f.amount, '-')),
     line('Advances deducted', e.advance_deduction, '-'),
   ].join('')
   return `<section class="page person">
@@ -65,6 +66,7 @@ function html({ cycle: c, totals: t }, employees, showMoney) {
     ['Bonus', (e) => money(e.bonus_amount), 'bonus_amount', true],
     ['Expenses', (e) => money(e.expenses_due), 'expenses_due', true],
     ['Late fine', (e) => money(e.late_amount), 'late_amount', true],
+    ['Fines', (e) => money(e.fine_amount), 'fine_amount', true],
     ['Advance', (e) => money(e.advance_deduction), 'advance_deduction', true],
     ['Net to give', (e) => `<b>${money(e.net_pay)}</b>`, 'net_pay', true],
   ].filter((col) => showMoney || !col[3])

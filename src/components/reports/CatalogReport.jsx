@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Cell, Pie, PieChart, ResponsiveContainer } from 'recharts'
 import { formatCurrency } from '@/lib/utils'
 import { reportsService } from '@/services/reports.service'
+import { AmountToggle, maskAmount, useAmountsShown } from '@/components/ui/amount-toggle'
 import { DataTable, Delta, Empty, ExportMenu, Kpi, Panel, ReportError, ReportLoading, ShareBar, useChartColors } from './ReportKit'
 
 export default function CatalogReport({ from, to, branchId }) {
@@ -10,20 +11,26 @@ export default function CatalogReport({ from, to, branchId }) {
     queryKey: ['hub-catalog', from, to, branchId],
     queryFn: () => reportsService.hubCatalog({ start_date: from, end_date: to, branch_id: branchId || undefined }).then((r) => r.data),
   })
+  // Revenue figures stay hidden until the eye button is pressed (again on every visit).
+  const [shown, setShown] = useAmountsShown()
   if (isLoading) return <ReportLoading />
   if (error) return <ReportError error={error} retry={refetch} />
 
   const t = data.totals
   const palette = [colors.primary, colors.success, colors.info, colors.warning, colors.destructive, colors.muted]
   const max = Math.max(1, ...data.services.map((s) => s.revenue))
+  const money = (v) => maskAmount(shown, formatCurrency(v))
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <AmountToggle shown={shown} onToggle={setShown} />
+      </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="Services sold" value={t.services_sold} />
-        <Kpi label="Service revenue" value={formatCurrency(t.revenue)} />
+        <Kpi label="Service revenue" value={money(t.revenue)} />
         <Kpi label="Different services" value={t.distinct} />
-        <Kpi label="Product revenue" value={formatCurrency(t.products_revenue)} />
+        <Kpi label="Product revenue" value={money(t.products_revenue)} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -44,7 +51,7 @@ export default function CatalogReport({ from, to, branchId }) {
                   <li key={c.category} className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-full" style={{ background: palette[i % palette.length] }} />
                     <span className="flex-1 truncate">{c.category}</span>
-                    <span className="font-semibold tabular-nums">{formatCurrency(c.revenue)}</span>
+                    <span className="font-semibold tabular-nums">{money(c.revenue)}</span>
                   </li>
                 ))}
               </ul>
@@ -56,7 +63,7 @@ export default function CatalogReport({ from, to, branchId }) {
           title="Services"
           subtitle="Every service sold in this period, with its change against the previous period"
           className="lg:col-span-2"
-          action={<ExportMenu rows={data.services.map((s) => ({ service: s.name, category: s.category, quantity: s.qty, revenue: s.revenue, avg_price: Math.round(s.avg_price), share_percent: s.share, discount: s.discount }))} filename={`services-${from}-to-${to}`} title="Services" />}
+          action={shown && <ExportMenu rows={data.services.map((s) => ({ service: s.name, category: s.category, quantity: s.qty, revenue: s.revenue, avg_price: Math.round(s.avg_price), share_percent: s.share, discount: s.discount }))} filename={`services-${from}-to-${to}`} title="Services" />}
         >
           <DataTable
             rows={data.services}
@@ -68,7 +75,7 @@ export default function CatalogReport({ from, to, branchId }) {
               { key: 'name', label: 'Service', className: 'font-medium' },
               { key: 'category', label: 'Category', render: (r) => <span className="text-muted-foreground">{r.category}</span> },
               { key: 'qty', label: 'Sold', align: 'right' },
-              { key: 'revenue', label: 'Revenue', align: 'right', render: (r) => formatCurrency(r.revenue) },
+              { key: 'revenue', label: 'Revenue', align: 'right', render: (r) => money(r.revenue) },
               { key: 'share', label: 'Share', render: (r) => <div className="flex w-28 items-center gap-2"><ShareBar value={r.revenue} max={max} /><span className="w-9 text-right text-xs text-muted-foreground">{r.share}%</span></div> },
               { key: 'qty_change', label: 'Trend', align: 'right', sortValue: (r) => r.qty_change ?? -999, render: (r) => <Delta value={r.qty_change} label="" /> },
             ]}
@@ -76,7 +83,7 @@ export default function CatalogReport({ from, to, branchId }) {
         </Panel>
       </div>
 
-      <Panel title="Products sold" subtitle="Retail products billed in this period" action={<ExportMenu rows={data.products} filename={`products-${from}-to-${to}`} title="Products sold" />}>
+      <Panel title="Products sold" subtitle="Retail products billed in this period" action={shown && <ExportMenu rows={data.products} filename={`products-${from}-to-${to}`} title="Products sold" />}>
         <DataTable
           rows={data.products}
           rowKey={(r) => `${r.name}-${r.brand}`}
@@ -87,7 +94,7 @@ export default function CatalogReport({ from, to, branchId }) {
             { key: 'name', label: 'Product', className: 'font-medium' },
             { key: 'brand', label: 'Brand', render: (r) => <span className="text-muted-foreground">{r.brand || '-'}</span> },
             { key: 'qty', label: 'Units', align: 'right' },
-            { key: 'revenue', label: 'Revenue', align: 'right', render: (r) => formatCurrency(r.revenue) },
+            { key: 'revenue', label: 'Revenue', align: 'right', render: (r) => money(r.revenue) },
           ]}
         />
       </Panel>

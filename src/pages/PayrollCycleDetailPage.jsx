@@ -32,7 +32,7 @@ function Stat({ icon: Icon, tone, value, label }) {
   )
 }
 
-const MONEY_HEADERS = ['Employee', 'Base salary', 'Present', 'Half', 'Leave', 'Absent', 'Late', 'Hours', 'Penalty hrs', 'Pay hours', 'Incentive', 'Punctuality', 'Bonus', 'Expenses', 'Late fine', 'Advances', 'Net to give', '']
+const MONEY_HEADERS = ['Employee', 'Base salary', 'Present', 'Half', 'Leave', 'Absent', 'Late', 'Hours', 'Penalty hrs', 'Pay hours', 'Incentive', 'Punctuality', 'Bonus', 'Expenses', 'Late fine', 'Fines', 'Advances', 'Net to give', '']
 const HOURS_HEADERS = ['Employee', 'Present', 'Half', 'Leave', 'Absent', 'Late', 'Hours', 'Penalty hrs', 'Pay hours', '']
 const errText = (e) => e?.response?.data?.error?.message || e?.message || 'Something went wrong'
 const FIELDS = [
@@ -217,6 +217,7 @@ export default function PayrollCycleDetailPage() {
                     <TableCell className="whitespace-nowrap text-right tabular-nums text-emerald-700" title={(e.bonuses || []).map((b) => `${b.name}: ${formatCurrency(b.amount)}`).join('\n') || undefined}>{e.bonus_amount ? formatCurrency(e.bonus_amount) : '-'}</TableCell>
                     <TableCell className="text-right tabular-nums">{e.expenses_due ? formatCurrency(e.expenses_due) : '-'}</TableCell>
                     <TableCell className="text-right tabular-nums text-red-600">{e.late_amount ? formatCurrency(e.late_amount) : '-'}</TableCell>
+                    <TableCell className="text-right tabular-nums text-red-600" title={(e.fines || []).map((f) => `${f.date} ${f.type}: ${formatCurrency(f.amount)}`).join('\n') || undefined}>{e.fine_amount ? formatCurrency(e.fine_amount) : '-'}</TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums">
                       {e.advance_outstanding || e.advance_deduction ? (
                         <button type="button" className="text-right hover:underline" onClick={(ev) => { ev.stopPropagation(); navigate(`/payroll/cycle/${id}/employee/${e.employee_id}`) }} title="Choose what to deduct">
