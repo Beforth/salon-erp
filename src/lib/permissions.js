@@ -71,6 +71,7 @@ const ROUTE_RULES = [
   [/^\/attendance/, 'attendance.view'],
   [/^\/my-attendance/, 'attendance.self'],
   [/^\/payroll/, 'payroll.manage'],
+  [/^\/fines/, 'fines.view', 'fines.manage', 'fines.types'],
   [/^\/branches/, 'branches.manage'],
   [/^\/jobs/, 'jobs.view'],
   [/^\/machines/, 'machines.view'],

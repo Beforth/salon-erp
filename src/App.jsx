@@ -66,6 +66,7 @@ const WarehouseCreatePage = lazy(() => import('./pages/WarehouseCreatePage'))
 const DocsPage = lazy(() => import('./pages/DocsPage'))
 const DataTransferPage = lazy(() => import('./pages/DataTransferPage'))
 const PayrollPage = lazy(() => import('./pages/PayrollPage'))
+const FinesPage = lazy(() => import('./pages/FinesPage'))
 const PayrollCycleDetailPage = lazy(() => import('./pages/PayrollCycleDetailPage'))
 const EmployeePayrollView = lazy(() => import('./components/payroll/EmployeePayrollView'))
 
@@ -156,6 +157,7 @@ function App() {
         <Route path="inventory/transfers" element={<StockTransfersPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="payroll" element={<PayrollPage />} />
+        <Route path="fines" element={<FinesPage />} />
         <Route path="payroll/cycle/:id" element={<PayrollCycleDetailPage />} />
         <Route path="payroll/cycle/:id/employee/:employeeId" element={<EmployeePayrollView />} />
         <Route path="data-transfer" element={<DataTransferPage />} />

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { inventoryService } from '@/services/inventory.service'
 import { productService } from '@/services/product.service'
@@ -15,10 +15,11 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { SearchableSelect } from '@/components/ui/searchable-select'
-import { Loader2 } from 'lucide-react'
+import { Camera, Loader2, ScanLine } from 'lucide-react'
 import { toast } from 'sonner'
 import BarcodeImage from '@/components/BarcodeImage'
 import { printOpenBottleLabel, DEFAULT_LABEL_SIZE } from '@/lib/barcodePrint'
+import CameraBarcodeScanner from '@/components/CameraBarcodeScanner'
 
 const emptyForm = { product_id: '', branch_id: '', notes: '', unit_barcode: '' }
 
@@ -40,12 +41,17 @@ export default function TakeInUseModal({
   defaultBranchId = '',
   defaultProductId = '',
   onTaken,
+  startWithCamera = false,
 }) {
   const queryClient = useQueryClient()
   const [form, setForm] = useState({ ...emptyForm, branch_id: defaultBranchId })
   const [takenContainer, setTakenContainer] = useState(null)
   const [unitInfo, setUnitInfo] = useState(null) // looked-up piece barcode
   const [unitError, setUnitError] = useState('')
+  // Camera flow: scanning shows the live camera; confirming asks "take this piece in use?" after a good scan.
+  const [scanning, setScanning] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const scannedRef = useRef('')
 
   useEffect(() => {
     if (open) {
@@ -54,8 +60,9 @@ export default function TakeInUseModal({
         branch_id: defaultBranchId || prev.branch_id,
         product_id: defaultProductId || prev.product_id,
       }))
+      if (startWithCamera) setScanning(true)
     }
-  }, [open, defaultBranchId, defaultProductId])
+  }, [open, defaultBranchId, defaultProductId, startWithCamera])
 
   const { data: branchesData } = useQuery({
     queryKey: ['branches-active'],
@@ -101,27 +108,46 @@ export default function TakeInUseModal({
     },
   })
 
+  /** Looks up a piece barcode; true when the piece can be taken in use. */
   const lookupUnit = async (value = form.unit_barcode) => {
     const code = value.trim()
     setUnitInfo(null); setUnitError('')
-    if (!code) return
+    if (!code) return false
     try {
       const res = await inventoryService.getProductUnit(code)
       const u = res?.data || res
       if (u.status !== 'available') {
         setUnitError(u.status === 'wasted' ? 'This barcode was recorded as wastage and cannot be used' : 'This piece was already taken in use')
-        return
+        return false
       }
       setUnitInfo(u)
       setForm((f) => ({ ...f, product_id: u.product_id, unit_barcode: u.barcode }))
+      return true
     } catch (e) {
       setUnitError(e.response?.data?.error?.message || 'Barcode not found')
+      return false
     }
+  }
+
+  const handleScanned = async (code) => {
+    scannedRef.current = code
+    setScanning(false)
+    setForm((f) => ({ ...f, unit_barcode: code }))
+    if (await lookupUnit(code)) setConfirming(true)
+  }
+
+  const scanAgain = () => {
+    setConfirming(false)
+    setUnitInfo(null); setUnitError('')
+    setForm((f) => ({ ...f, unit_barcode: '', product_id: '' }))
+    setScanning(true)
   }
 
   // A complete piece code (ends like -0007) is looked up by itself: no need to press Enter or leave the box.
   useEffect(() => {
     const code = form.unit_barcode.trim()
+    // A camera scan is looked up straight away, so it is not looked up a second time here.
+    if (code && code === scannedRef.current) return undefined
     if (!open || unitInfo || !/-\d{4,}$/.test(code)) return undefined
     const timer = setTimeout(() => lookupUnit(code), 300)
     return () => clearTimeout(timer)
@@ -130,9 +156,27 @@ export default function TakeInUseModal({
   // The scanned piece's product has no "usage per piece", so it is not in the list of products that can be opened.
   const needsUsage = !!unitInfo && !!form.branch_id && !loadingProducts && form.product_id === unitInfo.product_id && !selectedProduct
 
+  const takeInUse = () => {
+    if (!form.product_id || !form.branch_id) {
+      toast.error('Select product and branch')
+      return
+    }
+    if (!canTakeInUse) {
+      toast.error('No sealed stock at this branch for the selected product')
+      return
+    }
+    takeInUseMutation.mutate({
+      product_id: form.product_id,
+      branch_id: form.branch_id,
+      notes: form.notes || undefined,
+      unit_barcode: unitInfo ? unitInfo.barcode : undefined,
+    })
+  }
+
   const handleClose = (nextOpen) => {
     if (!nextOpen) {
       setUnitInfo(null); setUnitError('')
+      setScanning(false); setConfirming(false); scannedRef.current = ''
       setTakenContainer(null)
       setForm({ ...emptyForm, branch_id: defaultBranchId })
     }
@@ -181,6 +225,64 @@ export default function TakeInUseModal({
               <Button type="button" onClick={() => handleClose(false)}>Done</Button>
             </DialogFooter>
           </>
+        ) : scanning ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Scan the piece barcode</DialogTitle>
+            </DialogHeader>
+            <CameraBarcodeScanner onDetected={handleScanned} onCancel={() => setScanning(false)} />
+          </>
+        ) : confirming && unitInfo ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>Take this piece in use?</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 py-1">
+              <div className="rounded-lg border bg-muted/30 p-4">
+                <p className="text-lg font-semibold leading-tight">{unitInfo.product_name}</p>
+                <p className="mt-1 font-mono text-xs text-muted-foreground">{unitInfo.barcode}</p>
+                {selectedProduct && usageLabel(selectedProduct) && (
+                  <p className="mt-1 text-sm text-muted-foreground">{usageLabel(selectedProduct).replace(' · ', '')}</p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label>Branch</Label>
+                <SearchableSelect
+                  options={branches.map(b => ({ value: b.branch_id, label: b.name }))}
+                  value={form.branch_id}
+                  onChange={(v) => setForm({ ...form, branch_id: v, product_id: unitInfo.product_id })}
+                  placeholder="Select branch"
+                />
+              </div>
+              {!form.branch_id ? (
+                <p className="text-sm text-amber-700">Select the branch where it will be used.</p>
+              ) : loadingProducts ? (
+                <div className="flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Checking stock…</div>
+              ) : needsUsage ? (
+                <p role="alert" className="text-sm text-amber-700">
+                  {unitInfo.product_name} has no usage per piece set, so it cannot be taken in use yet. Edit the product and add the usage amount and unit (for example 250 g per piece).
+                </p>
+              ) : selectedProduct && (
+                <div className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm ${canTakeInUse ? 'border-green-200 bg-green-50/60' : 'border-amber-200 bg-amber-50/60'}`}>
+                  <span className="text-gray-700">Sealed stock at this branch</span>
+                  <Badge variant={canTakeInUse ? 'secondary' : 'destructive'}>{branchStockLabel(selectedAvailable)}</Badge>
+                </div>
+              )}
+              {form.branch_id && !loadingProducts && selectedProduct && !canTakeInUse && (
+                <p className="text-xs text-amber-700">No sealed stock here. Transfer from warehouse or adjust stock at this branch.</p>
+              )}
+              <p className="text-xs text-muted-foreground">This removes 1 piece from the branch&apos;s stock and adds it to Products in use.</p>
+            </div>
+            <DialogFooter className="gap-2 sm:gap-0">
+              <Button type="button" variant="outline" onClick={scanAgain}>
+                <ScanLine className="mr-2 h-4 w-4" />Scan another
+              </Button>
+              <Button type="button" onClick={takeInUse} disabled={takeInUseMutation.isPending || !canTakeInUse}>
+                {takeInUseMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                Yes, take in use
+              </Button>
+            </DialogFooter>
+          </>
         ) : (
           <>
             <DialogHeader>
@@ -190,31 +292,23 @@ export default function TakeInUseModal({
               className="space-y-4"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (!form.product_id || !form.branch_id) {
-                  toast.error('Select product and branch')
-                  return
-                }
-                if (!canTakeInUse) {
-                  toast.error('No sealed stock at this branch for the selected product')
-                  return
-                }
-                takeInUseMutation.mutate({
-                  product_id: form.product_id,
-                  branch_id: form.branch_id,
-                  notes: form.notes || undefined,
-                  unit_barcode: unitInfo ? unitInfo.barcode : undefined,
-                })
+                takeInUse()
               }}
             >
               <p className="text-sm text-gray-500">
                 Removes 1 piece from this branch&apos;s stock. Available pieces are shown per product below.
               </p>
               <div className="space-y-2">
-                <Label>Scan or type piece barcode (optional)</Label>
+                <div className="flex items-center justify-between gap-2">
+                  <Label>Scan or type piece barcode (optional)</Label>
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setUnitInfo(null); setUnitError(''); setScanning(true) }}>
+                    <Camera className="mr-1.5 h-4 w-4" />Scan with camera
+                  </Button>
+                </div>
                 <Input
                   autoFocus
                   value={form.unit_barcode}
-                  onChange={(e) => { setForm({ ...form, unit_barcode: e.target.value }); setUnitInfo(null); setUnitError('') }}
+                  onChange={(e) => { scannedRef.current = ''; setForm({ ...form, unit_barcode: e.target.value }); setUnitInfo(null); setUnitError('') }}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); lookupUnit() } }}
                   onBlur={() => lookupUnit()}
                   // Check a pasted code at once; the box holds it only after the paste has happened.

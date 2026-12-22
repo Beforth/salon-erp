@@ -28,5 +28,8 @@ export const inventoryService = {
 
   openContainer: (data) => api.post('/inventory/open-containers', data),
 
+  // Expected vs actual: save the amount really left in a bottle.
+  recordContainerCheck: (id, data) => api.post(`/inventory/open-containers/${id}/checks`, data),
+
   discardOpenContainer: (id) => api.post(`/inventory/open-containers/${id}/discard`),
 }
