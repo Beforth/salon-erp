@@ -45,6 +45,7 @@ import {
   MapPin,
   LogOut,
   Settings,
+  Gavel,
 } from 'lucide-react'
 
 // Items without `roles` are shown to whoever may open the page (see lib/permissions).
@@ -97,6 +98,7 @@ export const getNavItems = (user) => {
     { title: 'My Attendance',    href: '/my-attendance',    icon: MapPin },
     { title: 'Staff Performance',href: '/staff-performance',icon: TrendingUp },
     { title: 'Payroll',          href: '/payroll',          icon: IndianRupee },
+    { title: 'Fines',            href: '/fines',            icon: Gavel },
     { title: 'Branches',         href: '/branches',         icon: Building2 },
     { title: 'Jobs',             href: '/jobs',             icon: Activity },
     { title: 'Machines',         href: '/machines',         icon: Cpu },

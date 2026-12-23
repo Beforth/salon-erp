@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { DonutChart, HorizontalBarChart, RevenueAreaChart, SimpleBarChart, SimplePieChart, TrendLineChart } from '@/components/charts'
 import { DataTable, Empty, ExportMenu, Kpi, Panel, ReportError, ReportLoading, compact, shortDate } from './ReportKit'
 import { clockHours } from '@/lib/attendanceGrid'
+import { AmountToggle, HIDDEN_AMOUNT, useAmountsShown } from '@/components/ui/amount-toggle'
 
 function Seg({ value, onChange, options, label }) {
   return (
@@ -74,6 +75,8 @@ export default function StaffDetail({ employeeId, from, to, branchId, onBack }) 
     queryKey: ['hub-staff-detail', employeeId, from, to, branchId],
     queryFn: () => reportsService.hubStaffDetail(employeeId, { start_date: from, end_date: to, branch_id: branchId || undefined }).then((r) => r.data),
   })
+  // Expense amounts stay hidden until the eye button is pressed.
+  const [expensesShown, setExpensesShown] = useAmountsShown()
 
   const back = (
     <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2"><ArrowLeft className="mr-1 h-4 w-4" />All staff</Button>
@@ -180,14 +183,14 @@ export default function StaffDetail({ employeeId, from, to, branchId, onBack }) 
       </Panel>
 
       {data.expenses.length > 0 && (
-        <Panel title="Paid out to them" subtitle="Expenses recorded against this employee (advances, salary and similar)">
+        <Panel title="Paid out to them" subtitle="Expenses recorded against this employee (advances, salary and similar)" action={<AmountToggle shown={expensesShown} onToggle={setExpensesShown} label="expenses" />}>
           <DataTable
             rows={data.expenses}
             rowKey={(r) => r.category}
             columns={[
               { key: 'category', label: 'Category', className: 'font-medium' },
               { key: 'count', label: 'Entries', align: 'right' },
-              { key: 'amount', label: 'Amount', align: 'right', render: (r) => money(r.amount) },
+              { key: 'amount', label: 'Amount', align: 'right', render: (r) => (expensesShown ? money(r.amount) : HIDDEN_AMOUNT) },
             ]}
           />
         </Panel>

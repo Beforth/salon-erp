@@ -21,6 +21,7 @@ import { branchService } from '@/services/branch.service'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatCurrency } from '@/lib/utils'
 import { SelectField } from '@/components/ui/select-field'
+import { AmountToggle, HIDDEN_AMOUNT, maskAmount, useAmountsShown } from '@/components/ui/amount-toggle'
 
 const RANGES = [
   { days: 7, label: '7 days' },
@@ -142,14 +143,14 @@ function LiveChip({ label, value, to, tone = 'text-slate-800' }) {
   )
 }
 
-function ChartTip({ active, payload, label, money = true, suffix = '' }) {
+function ChartTip({ active, payload, label, money = true, suffix = '', shown = true }) {
   if (!active || !payload?.length) return null
   return (
     <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
       <p className="mb-0.5 font-semibold">{label}</p>
       {payload.map((p) => (
         <p key={p.dataKey} className="text-muted-foreground">
-          {p.name}: <span className="font-semibold text-foreground">{money && p.dataKey === 'revenue' ? formatCurrency(p.value) : `${p.value}${suffix}`}</span>
+          {p.name}: <span className="font-semibold text-foreground">{money && p.dataKey === 'revenue' ? maskAmount(shown, formatCurrency(p.value)) : `${p.value}${suffix}`}</span>
         </p>
       ))}
     </div>
@@ -166,6 +167,10 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
   const sel = (r) => (r.period ? range.period === r.period : !range.period && range.days === r.days)
   const days = range.days || 31
   const [branchId, setBranchId] = useState('')
+  // Money is hidden until the owner presses the eye button (again on every visit).
+  const [shown, setShown] = useAmountsShown()
+  const money = (v) => maskAmount(shown, formatCurrency(v))
+  const moneyAxis = (v) => (shown ? compact(v) : '')
 
   const { data: branchesData } = useQuery({
     queryKey: ['branches', 'dashboard-filter'],
@@ -223,6 +228,7 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <AmountToggle shown={shown} onToggle={setShown} />
           {allowBranchFilter && branches.length > 1 && (
             <SelectField
               value={branchId}
@@ -257,7 +263,7 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
 
       {/* Live today */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <LiveChip label="Today's sales" value={formatCurrency(data.today.revenue)} tone="text-emerald-600" />
+        <LiveChip label="Today's sales" value={money(data.today.revenue)} tone="text-emerald-600" />
         <LiveChip label="Bills today" value={data.today.bills} />
         <LiveChip label="New customers" value={data.today.new_customers} />
         <LiveChip label="Pending services" value={data.today.pending_services} to="/bills" tone={data.today.pending_services ? 'text-amber-600' : undefined} />
@@ -267,9 +273,9 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Revenue" value={formatCurrency(t.revenue)} change={t.revenue_change} spark={spark('revenue')} color={colors.primary} />
+        <Kpi label="Revenue" value={money(t.revenue)} change={t.revenue_change} spark={spark('revenue')} color={colors.primary} />
         <Kpi label="Bills" value={t.bills} change={t.bills_change} spark={spark('bills')} color={colors.success} />
-        <Kpi label="Average bill" value={formatCurrency(Math.round(t.avg_bill))} change={t.avg_bill_change} color={colors.info} />
+        <Kpi label="Average bill" value={money(Math.round(t.avg_bill))} change={t.avg_bill_change} color={colors.info} />
         <Kpi label="Customers served" value={t.customers} change={t.customers_change} color={colors.warning} />
       </div>
 
@@ -279,7 +285,7 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
           {t.bills === 0 ? (
             <Empty text="No sales in this period yet" />
           ) : (
-            <div className="h-64" role="img" aria-label={`Revenue per day, total ${formatCurrency(t.revenue)}`}>
+            <div className="h-64" role="img" aria-label={`Revenue per day, total ${money(t.revenue)}`}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={data.daily} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
                   <defs>
@@ -290,8 +296,8 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
                   </defs>
                   <CartesianGrid vertical={false} stroke={colors.border} strokeDasharray="3 3" />
                   <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fontSize: 11, fill: colors.muted }} tickLine={false} axisLine={false} minTickGap={24} />
-                  <YAxis tickFormatter={compact} tick={{ fontSize: 11, fill: colors.muted }} tickLine={false} axisLine={false} width={48} />
-                  <Tooltip content={<ChartTip />} labelFormatter={shortDate} cursor={{ stroke: colors.border }} />
+                  <YAxis tickFormatter={moneyAxis} tick={{ fontSize: 11, fill: colors.muted }} tickLine={false} axisLine={false} width={48} />
+                  <Tooltip content={<ChartTip shown={shown} />} labelFormatter={shortDate} cursor={{ stroke: colors.border }} />
                   <Area type="monotone" dataKey="revenue" name="Revenue" stroke={colors.primary} strokeWidth={2.5} fill="url(#rev-fill)" dot={(data?.range?.days || days) <= 7} activeDot={{ r: 5 }} />
                 </AreaChart>
               </ResponsiveContainer>
@@ -317,7 +323,7 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
                 <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
                   <div>
                     <p className="text-[10px] font-bold uppercase text-slate-400">Collected</p>
-                    <p className="text-sm font-extrabold">{compact(payTotal)}</p>
+                    <p className="text-sm font-extrabold">{shown ? compact(payTotal) : HIDDEN_AMOUNT}</p>
                   </div>
                 </div>
               </div>
@@ -329,7 +335,7 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: donutColors[i % donutColors.length] }} />
                       <meta.icon className="h-3.5 w-3.5 text-muted-foreground" />
                       <span className="flex-1">{meta.label}</span>
-                      <span className="font-semibold tabular-nums">{formatCurrency(p.amount)}</span>
+                      <span className="font-semibold tabular-nums">{money(p.amount)}</span>
                       <span className="w-10 text-right text-xs text-muted-foreground">{payTotal ? Math.round((p.amount / payTotal) * 100) : 0}%</span>
                     </li>
                   )
@@ -355,7 +361,7 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
                       {s.name}
                     </span>
                     <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {s.count}× · <span className="font-semibold text-foreground">{formatCurrency(s.revenue)}</span>
+                      {s.count}× · <span className="font-semibold text-foreground">{money(s.revenue)}</span>
                     </span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-full bg-secondary">
@@ -406,7 +412,7 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
                         <div className="h-full rounded-full bg-emerald-500 transition-all duration-700" style={{ width: `${(s.revenue / maxStaff) * 100}%` }} />
                       </div>
-                      <span className="text-xs font-semibold tabular-nums">{formatCurrency(Math.round(s.revenue))}</span>
+                      <span className="text-xs font-semibold tabular-nums">{money(Math.round(s.revenue))}</span>
                     </div>
                   </div>
                 </li>
@@ -423,9 +429,9 @@ export default function InsightsPanel({ allowBranchFilter = false }) {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={data.branches} layout="vertical" margin={{ top: 4, right: 16, bottom: 0, left: 8 }}>
                 <CartesianGrid horizontal={false} stroke={colors.border} strokeDasharray="3 3" />
-                <XAxis type="number" tickFormatter={compact} tick={{ fontSize: 11, fill: colors.muted }} tickLine={false} axisLine={false} />
+                <XAxis type="number" tickFormatter={moneyAxis} tick={{ fontSize: 11, fill: colors.muted }} tickLine={false} axisLine={false} />
                 <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 12, fill: colors.muted }} tickLine={false} axisLine={false} />
-                <Tooltip content={<ChartTip />} cursor={{ fill: colors.border, opacity: 0.4 }} />
+                <Tooltip content={<ChartTip shown={shown} />} cursor={{ fill: colors.border, opacity: 0.4 }} />
                 <Bar dataKey="revenue" name="Revenue" fill={colors.primary} radius={[0, 6, 6, 0]} />
               </BarChart>
             </ResponsiveContainer>
