@@ -16,7 +16,7 @@ const STATUS = {
   available: { label: 'Ready', tone: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
   held: { label: 'In cart', tone: 'bg-violet-100 text-violet-700 border-violet-200' },
   busy: { label: 'Busy', tone: 'bg-orange-100 text-orange-700 border-orange-200' },
-  on_break: { label: 'Break', tone: 'bg-amber-100 text-amber-700 border-amber-200' },
+  on_break: { label: 'On break', tone: 'bg-amber-100 text-amber-700 border-amber-200' },
 }
 
 function formatCheckIn(checkIn) {
@@ -74,6 +74,9 @@ function QueueRow({ row, highlight = false, hideMeta = false }) {
             </Badge>
           )}
         </div>
+        {displayStatus === 'on_break' && (
+          <div className="text-[11px] text-amber-700 mt-0.5">{row.full_name} is on break</div>
+        )}
         {!hideMeta && (
           <div className="text-[11px] text-gray-400 flex flex-wrap gap-x-2 items-center mt-0.5">
             {row.check_in_at && (
@@ -96,6 +99,75 @@ function QueueRow({ row, highlight = false, hideMeta = false }) {
     </div>
   )
 }
+
+/** A person inside a type's column: the name gets the full width, the status sits under it. */
+function ColumnRow({ row, hideMeta = false }) {
+  const displayStatus = row.display_status || row.status
+  return (
+    <div
+      className={`rounded-md border p-2 ${
+        row.is_next ? 'border-emerald-300 bg-emerald-50 ring-1 ring-emerald-100' : 'border-gray-200 bg-white'
+      }`}
+    >
+      <div className="flex items-start gap-1.5">
+        <span
+          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
+            row.is_next ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600'
+          }`}
+        >
+          {row.rank}
+        </span>
+        <span className="min-w-0 break-words text-sm font-semibold leading-5 text-gray-900">{row.full_name}</span>
+      </div>
+      <div className="mt-1 flex flex-wrap items-center gap-1">
+        <StatusBadge displayStatus={displayStatus} />
+        {row.is_next && (
+          <Badge className="bg-emerald-600 hover:bg-emerald-600 text-white text-[10px] px-1.5 py-0 h-4">Next</Badge>
+        )}
+        {row.flagged && (
+          <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-semibold text-orange-800" title="Late today: given work only when everyone else is busy">Late: last pick</span>
+        )}
+      </div>
+      {displayStatus === 'on_break' && (
+        <div className="mt-1 text-[11px] text-amber-700">{row.full_name} is on break</div>
+      )}
+      {!hideMeta && row.check_in_at && (
+        <div className="mt-1 inline-flex items-center gap-0.5 text-[11px] text-gray-400">
+          <Clock className="h-2.5 w-2.5" />
+          Waiting {formatCheckIn(row.check_in_at)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One column per employee type: the type's name, then its people in check-in order. */
+function TypeQueues({ groups, hideMeta = false }) {
+  return (
+    <div className="flex items-stretch gap-2 overflow-x-auto pb-1">
+      {groups.map((group) => (
+        <div key={group.type_id || 'none'} className="flex min-w-[9.5rem] flex-1 basis-0 flex-col rounded-lg border border-border bg-muted/30">
+          <div className="rounded-t-lg border-b border-border bg-muted px-2 py-1.5">
+            <div className="text-xs font-semibold uppercase tracking-wide text-foreground">{group.name}</div>
+            <div className="text-[11px] text-muted-foreground">
+              {group.queue.filter((r) => r.display_status === 'available').length} ready
+            </div>
+          </div>
+          <div className="space-y-1.5 p-1.5">
+            {group.queue.length === 0 ? (
+              <p className="px-1 text-[11px] text-muted-foreground">No one checked in.</p>
+            ) : (
+              group.queue.map((row) => <ColumnRow key={row.employee_id} row={row} hideMeta={hideMeta} />)
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Width that gives every column room, without leaving the screen. */
+const columnsWidth = (groups) => `min(calc(100vw - 2rem), ${Math.max(20, groups.length * 11)}rem)`
 
 /**
  * Check-in order rotation queue for billing.
@@ -137,6 +209,8 @@ export default function EmployeeRotationPanel({
 
   const board = data || {}
   const queue = board.queue || []
+  // Set once employee types exist; without any, the queue stays one list.
+  const groups = (board.groups || []).some((g) => g.type_id) ? board.groups : null
   const summary = board.summary || {}
   const nextUp = board.next_up
   const readyCount = summary.available ?? 0
@@ -173,8 +247,10 @@ export default function EmployeeRotationPanel({
           {accordionOpen ? <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
         </button>
         {accordionOpen && (
-          <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-72 space-y-1.5 overflow-y-auto rounded-lg border bg-card p-2 shadow-lg">
-            {queue.length === 0 ? (
+          <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-96 space-y-1.5 overflow-y-auto rounded-lg border bg-card p-2 shadow-lg">
+            {groups ? (
+              <TypeQueues groups={groups} hideMeta />
+            ) : queue.length === 0 ? (
               <p className="p-2 text-xs text-muted-foreground">No checked-in staff yet.</p>
             ) : (
               queue.slice(0, 12).map((row) => (
@@ -268,10 +344,15 @@ export default function EmployeeRotationPanel({
 
         {/* ── Expanded: rest of queue + summary + refresh ── */}
         {accordionOpen && (
-          <div className={`border-t border-border px-3 py-2.5 space-y-2 ${floatExpand ? 'absolute left-0 right-0 top-full z-20 bg-card shadow-lg border border-border rounded-b-lg max-h-[20rem] overflow-y-auto' : 'bg-muted/30'}`}>
+          <div
+            style={floatExpand && groups ? { width: columnsWidth(groups), minWidth: '100%' } : undefined}
+            className={`border-t border-border px-3 py-2.5 space-y-2 ${floatExpand ? `absolute right-0 ${groups ? '' : 'left-0'} top-full z-20 bg-card shadow-lg border border-border rounded-b-lg max-h-[20rem] overflow-y-auto` : 'bg-muted/30'}`}
+          >
+
+            {groups && <TypeQueues groups={groups} hideMeta={hideMeta || floatExpand} />}
 
             {/* Rest of queue (skip the nextUp row already shown) */}
-            {queue.length > 1 && (
+            {!groups && queue.length > 1 && (
               <div className="space-y-1.5">
                 {queue
                   .filter((r) => r.employee_id !== nextUp?.employee_id)
@@ -345,7 +426,9 @@ export default function EmployeeRotationPanel({
   }
 
   return (
-    <div className={`${bare ? (compact ? 'p-3' : 'p-4') : `rounded-lg border bg-card ${compact ? 'p-3' : 'p-4'}`} space-y-3`}>
+    <div
+      style={bare && groups ? { width: columnsWidth(groups) } : undefined}
+      className={`${bare ? (compact ? 'p-3' : 'p-4') : `rounded-lg border bg-card ${compact ? 'p-3' : 'p-4'}`} space-y-3`}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className="flex items-center gap-1.5 font-semibold text-sm text-foreground">
@@ -398,7 +481,11 @@ export default function EmployeeRotationPanel({
         </div>
       )}
 
-      {queue.length > 0 ? (
+      {groups ? (
+        <div className="max-h-[60vh] overflow-y-auto">
+          <TypeQueues groups={groups} hideMeta={hideMeta} />
+        </div>
+      ) : queue.length > 0 ? (
         <div className="space-y-1.5">
           <div className="text-[10px] uppercase tracking-wide text-muted-foreground font-medium">
             {serviceId ? 'Full queue (check-in order)' : 'On floor today'}
