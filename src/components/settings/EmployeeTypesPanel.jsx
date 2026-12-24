@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Briefcase, Plus, Pencil, Trash2, Loader2 } from 'lucide-react'
 import { confirmAction } from '@/lib/dialogs'
 
-const EMPTY = { name: '', in_queue: 'yes', is_active: true }
+const EMPTY = { name: '', in_queue: 'yes', uses_last_bill: 'yes', is_active: true }
 const apiError = (fallback) => (err) => toast.error(err.response?.data?.error?.message || fallback)
 
 export default function EmployeeTypesPanel() {
@@ -29,7 +29,7 @@ export default function EmployeeTypesPanel() {
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { name: form.name, in_queue: form.in_queue === 'yes', is_active: form.is_active }
+      const body = { name: form.name, in_queue: form.in_queue === 'yes', uses_last_bill: form.uses_last_bill === 'yes', is_active: form.is_active }
       return editing === 'new' ? employeeTypeService.createType(body) : employeeTypeService.updateType(editing.id, body)
     },
     onSuccess: () => { toast.success('Employee type saved'); refresh(); setEditing(null) },
@@ -43,7 +43,7 @@ export default function EmployeeTypesPanel() {
 
   const open = (t) => {
     setEditing(t || 'new')
-    setForm(t ? { name: t.name, in_queue: t.in_queue ? 'yes' : 'no', is_active: t.is_active } : EMPTY)
+    setForm(t ? { name: t.name, in_queue: t.in_queue ? 'yes' : 'no', uses_last_bill: t.uses_last_bill === false ? 'no' : 'yes', is_active: t.is_active } : EMPTY)
   }
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
@@ -54,7 +54,7 @@ export default function EmployeeTypesPanel() {
           <div>
             <CardTitle className="flex items-center gap-2"><Briefcase className="h-5 w-5" />Employee types</CardTitle>
             <CardDescription>
-              Kinds of staff, such as Hair Dresser or House Keeping. Each type decides whether its people appear in the check-in queue at billing.
+              Kinds of staff, such as Hair Dresser or House Keeping. Each type decides whether its people appear in the check-in queue at billing, and whether payroll rounds their hours to the last bill.
               Assign a type on the staff form (Employment tab). Staff with no type stay in the queue.
             </CardDescription>
           </div>
@@ -66,15 +66,16 @@ export default function EmployeeTypesPanel() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead><TableHead>In the queue</TableHead><TableHead>Staff</TableHead><TableHead>Status</TableHead><TableHead className="w-[90px]" />
+                <TableHead>Name</TableHead><TableHead>In the queue</TableHead><TableHead>Pay to last bill</TableHead><TableHead>Staff</TableHead><TableHead>Status</TableHead><TableHead className="w-[90px]" />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {types.length === 0 && <TableRow><TableCell colSpan={5} className="py-6 text-center text-gray-500">No employee types yet</TableCell></TableRow>}
+              {types.length === 0 && <TableRow><TableCell colSpan={6} className="py-6 text-center text-gray-500">No employee types yet</TableCell></TableRow>}
               {types.map((t) => (
                 <TableRow key={t.id}>
                   <TableCell className="font-medium">{t.name}</TableCell>
                   <TableCell><Badge variant={t.in_queue ? 'default' : 'outline'}>{t.in_queue ? 'Yes' : 'No'}</Badge></TableCell>
+                  <TableCell><Badge variant={t.uses_last_bill === false ? 'outline' : 'default'}>{t.uses_last_bill === false ? 'No' : 'Yes'}</Badge></TableCell>
                   <TableCell>{t.employee_count ?? 0}</TableCell>
                   <TableCell><Badge variant={t.is_active ? 'default' : 'secondary'}>{t.is_active ? 'Active' : 'Hidden'}</Badge></TableCell>
                   <TableCell>
@@ -108,6 +109,23 @@ export default function EmployeeTypesPanel() {
                     type="button"
                     onClick={() => set('in_queue', value)}
                     className={`rounded-md border p-3 text-left transition-colors ${form.in_queue === value ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-gray-50'}`}
+                  >
+                    <span className="block text-sm font-medium">{title}</span>
+                    <span className="block text-xs text-muted-foreground">{hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Is payroll time rounded to the last bill?</Label>
+              <div className="grid grid-cols-2 gap-3">
+                {[['yes', 'Yes', 'Service staff: hours count to the last bill'], ['no', 'No', 'Reception, house keeping: the real check-out counts']].map(([value, title, hint]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => set('uses_last_bill', value)}
+                    className={`rounded-md border p-3 text-left transition-colors ${form.uses_last_bill === value ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-gray-50'}`}
                   >
                     <span className="block text-sm font-medium">{title}</span>
                     <span className="block text-xs text-muted-foreground">{hint}</span>
