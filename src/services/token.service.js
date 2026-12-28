@@ -17,4 +17,12 @@ export const tokenService = {
   updateCategory: (id, data) => api.put(`/tokens/categories/${id}`, data),
 
   cancelToken: (id) => api.post(`/tokens/${id}/cancel`),
+
+  // The employee serving the token finished, or said no to it.
+  completeAssignment: (id) => api.post(`/tokens/${id}/done`),
+
+  refuseAssignment: (id) => api.post(`/tokens/${id}/refuse`),
+
+  // Offer the waiting work again, including to employees who passed on it.
+  retryAssignment: (id) => api.post(`/tokens/${id}/retry`),
 }

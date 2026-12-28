@@ -20,6 +20,7 @@ import { serviceService } from '@/services/service.service'
 import { fuzzyMatch, fuzzyScore } from '@/lib/utils'
 import { printTokenSlip } from '@/components/TokenSlip'
 import TokenQrCode from '@/components/TokenQrCode'
+import TokenAssignmentList from '@/components/tokens/TokenAssignmentList'
 import { PhoneSafeInput } from '@/components/ui/phone-safe-input'
 import { can } from '@/lib/permissions'
 
@@ -52,6 +53,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
 
   const [notes, setNotes] = useState('')
   const [categoryId, setCategoryId] = useState('')
+  const [customerGender, setCustomerGender] = useState('') // '' = use what the customer record says
   const [createdToken, setCreatedToken] = useState(null)
 
   const customerBoxRef = useRef(null)
@@ -87,6 +89,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
       setSelectedItems([])
       setNotes('')
       setCategoryId('')
+      setCustomerGender('')
       setCreatedToken(null)
       setGroupWith(groupWithProp)
     }
@@ -203,7 +206,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
     setCustomerSearch(''); setShowCustomerDropdown(false); setSelectedCustomer(null)
     setNewCustomerMode(false); setNewCustomerName(''); setNewCustomerPhone('')
     setItemSearch(''); setItemKindFilter('all'); setShowItemDropdown(false); setSelectedItems([])
-    setNotes(''); setCategoryId('')
+    setNotes(''); setCategoryId(''); setCustomerGender('')
     setCreatedToken(null)
   }
 
@@ -248,6 +251,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
       notes: notes.trim() || undefined,
       category_id: categoryId || undefined,
       group_with: groupWith?.id || undefined,
+      customer_gender: customerGender || undefined,
     })
   }
 
@@ -281,6 +285,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
                   ))}
                 </div>
               )}
+              <TokenAssignmentList assignments={createdToken.assignments} />
               <div className="flex flex-col items-center gap-2">
                 <TokenQrCode token={createdToken} size={180} />
                 <p className="text-xs text-gray-500 text-center max-w-xs">
@@ -431,6 +436,28 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
                 </p>
               </div>
             )}
+          </div>
+
+          {/* Decides which staff can take this customer */}
+          <div className="space-y-2">
+            <Label>Customer is</Label>
+            <div className="flex flex-wrap gap-2">
+              {['female', 'male'].map((g) => {
+                const chosen = (customerGender || selectedCustomer?.gender) === g
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setCustomerGender(g)}
+                    className={chosen
+                      ? 'rounded-full bg-primary px-3 py-1 text-sm font-medium capitalize text-primary-foreground'
+                      : 'rounded-full border bg-white px-3 py-1 text-sm capitalize text-gray-700 hover:border-primary hover:text-primary'}
+                  >
+                    {g}
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           {/* Services + Packages search */}

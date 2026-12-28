@@ -43,6 +43,8 @@ import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
 import { useCan } from '@/lib/permissions'
 
+import SkillPicker from '@/components/staff/SkillPicker'
+
 const ROLES = [
   { value: 'employee', label: 'Employee' },
   { value: 'cashier', label: 'Cashier' },
@@ -80,6 +82,68 @@ const initialFormData = {
   has_flexible_timing: false,
   employee_type_id: '',
   skill_ids: [],
+  serves_gender: 'unisex',
+  min_bill_amount: '0',
+  takes_packages: false,
+}
+
+/** Which customers this employee takes, and which bills they are kept for. */
+function WorkRules({ formData, onChange }) {
+  // "0" means any bill. An empty box is someone typing a new amount, so it stays open.
+  const anytime = formData.min_bill_amount === '0'
+  return (
+    <div className="space-y-3 rounded-md border p-4">
+      <Label>Work rules</Label>
+      <div className="space-y-1">
+        <Label htmlFor="serves_gender" className="font-normal">Serves</Label>
+        <SelectField
+          id="serves_gender"
+          className="w-full h-10 px-3 border rounded-md md:w-60"
+          value={formData.serves_gender}
+          onChange={(e) => onChange('serves_gender', e.target.value)}
+        >
+          <option value="unisex">Unisex (male and female)</option>
+          <option value="female">Female customers only</option>
+          <option value="male">Male customers only</option>
+        </SelectField>
+      </div>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={anytime}
+          onChange={(e) => onChange('min_bill_amount', e.target.checked ? '0' : '')}
+        />
+        Anytime (takes any bill)
+      </label>
+      {!anytime && (
+        <>
+          <div className="space-y-1">
+            <Label htmlFor="min_bill_amount" className="font-normal">Only bills of this amount and above (₹)</Label>
+            <Input
+              id="min_bill_amount"
+              type="number"
+              min="0"
+              className="md:w-60"
+              value={formData.min_bill_amount}
+              onChange={(e) => onChange('min_bill_amount', e.target.value)}
+              placeholder="500"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={formData.takes_packages}
+              onChange={(e) => onChange('takes_packages', e.target.checked)}
+            />
+            Also give packages below this amount
+          </label>
+          <p className="text-xs text-gray-500">
+            If nobody else who knows the service is free, this employee still gets it.
+          </p>
+        </>
+      )}
+    </div>
+  )
 }
 
 const initialAssetForm = {
@@ -117,6 +181,9 @@ const PATCHABLE_FIELDS = [
   'has_flexible_timing',
   'employee_type_id',
   'skill_ids',
+  'serves_gender',
+  'min_bill_amount',
+  'takes_packages',
 ]
 
 function normalizeFieldValue(field, value) {
@@ -367,6 +434,9 @@ function StaffFormPage() {
         has_flexible_timing: staff.employee_details?.has_flexible_timing ?? false,
         employee_type_id: staff.employee_details?.employee_type_id || '',
         skill_ids: (staff.skills || []).map((s) => s.id),
+        serves_gender: staff.employee_details?.serves_gender || 'unisex',
+        min_bill_amount: String(staff.employee_details?.min_bill_amount ?? 0),
+        takes_packages: staff.employee_details?.takes_packages ?? false,
       }
       setFormData(loadedFormData)
       setOriginalFormData(loadedFormData)
@@ -1164,10 +1234,11 @@ function StaffFormPage() {
 
               {/* ==================== Skills Tab ==================== */}
               <TabsContent value="skills" className="space-y-4 mt-6">
+                <WorkRules formData={formData} onChange={handleChange} />
                 <div>
                   <Label>Skills</Label>
                   <p className="text-xs text-gray-500 mt-1">
-                    Tap a skill to assign it to this employee. The system uses these to auto-allocate work at billing time — services that need a skill go to the next available employee who has it.
+                    Type to add a skill to this employee. The system uses these to auto-allocate work at billing time — services that need a skill go to the next available employee who has it.
                   </p>
                 </div>
                 {allSkills.length === 0 ? (
@@ -1179,25 +1250,7 @@ function StaffFormPage() {
                   </div>
                 ) : (
                   <>
-                    <div className="flex flex-wrap gap-2">
-                      {allSkills.map((skill) => {
-                        const selected = formData.skill_ids.includes(skill.id)
-                        return (
-                          <button
-                            key={skill.id}
-                            type="button"
-                            onClick={() => toggleSkill(skill.id)}
-                            className={
-                              selected
-                                ? 'inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 transition-colors'
-                                : 'inline-flex items-center px-3 py-1.5 rounded-full text-sm font-medium bg-white border border-gray-300 text-gray-700 hover:border-primary hover:text-primary transition-colors'
-                            }
-                          >
-                            {skill.name}
-                          </button>
-                        )
-                      })}
-                    </div>
+                    <SkillPicker skills={allSkills} selectedIds={formData.skill_ids} onToggle={toggleSkill} />
                     <p className="text-xs text-gray-400">
                       {formData.skill_ids.length} of {allSkills.length} selected
                     </p>

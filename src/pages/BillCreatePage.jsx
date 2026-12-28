@@ -212,10 +212,18 @@ function BillCreatePage() {
     // A previous (back-dated) bill is about the past: today's queue says nothing about who did the work.
     if (!selectedBranch || billType === 'previous') return null
     try {
+      // Staff rules look at the whole bill, including the service being added.
+      const inCart = cartItems.reduce((sum, i) => sum + (Number(i.unit_price) || 0) * (i.quantity || 1), 0)
+      const adding = cartItems.some((i) => i.service_id === serviceId)
+        ? 0
+        : Number(services.find((s) => s.service_id === serviceId)?.price) || 0
       const res = await rotationQueueService.pickNext({
         branchId: selectedBranch,
         serviceId: serviceId || undefined,
         exclude,
+        billAmount: inCart + adding,
+        hasPackage: cartItems.some((i) => i.item_type === 'package'),
+        customerGender: selectedCustomer?.gender || loadedToken?.customer_gender,
       })
       const picked = res?.data?.data ?? res?.data ?? null
       return picked?.employee_id ? picked : null
@@ -544,7 +552,7 @@ function BillCreatePage() {
   }
 
   // Build a package cart line from token data (auto-picks first OR option + queue employees).
-  const buildTokenPackageCartItem = async (rawPkg) => {
+  const buildTokenPackageCartItem = async (rawPkg, takeAssignees) => {
     const pkg = {
       id: rawPkg.package_id,
       name: rawPkg.package_name,
@@ -560,9 +568,7 @@ function BillCreatePage() {
     let unallocated = 0
     let usedDefaultOrChoices = hasGroups
 
-    const assignEmployees = async (ps) => {
-      return []
-    }
+    const assignEmployees = async (ps) => takeAssignees(ps.service_id, rawPkg.package_id)
 
     if (standaloneServices.length > 0 || hasGroups) {
       const selectedServices = []
@@ -715,6 +721,13 @@ function BillCreatePage() {
     let packageOrDefaultCount = 0
     const missingPackages = []
 
+    // Whoever served the token is filled in on the matching service.
+    const unused = [...(token.assignments || [])]
+    const takeAssignees = (serviceId, packageId = null) => {
+      const i = unused.findIndex((a) => a.employee && a.service_id === serviceId && (a.package_id || null) === packageId)
+      return i < 0 ? [] : [unused.splice(i, 1)[0].employee.id]
+    }
+
     for (const ts of tokenItems) {
       // Legacy shape: no `kind`, but `service_id` set → treat as service.
       const kind = ts.kind || (ts.service_id ? 'service' : ts.package_id ? 'package' : null)
@@ -726,7 +739,7 @@ function BillCreatePage() {
           continue
         }
         try {
-          const { cartItem, unallocated, usedDefaultOrChoices } = await buildTokenPackageCartItem(rawPkg)
+          const { cartItem, unallocated, usedDefaultOrChoices } = await buildTokenPackageCartItem(rawPkg, takeAssignees)
           additions.push(cartItem)
           unallocatedCount += unallocated
           if (usedDefaultOrChoices) packageOrDefaultCount += 1
@@ -738,7 +751,7 @@ function BillCreatePage() {
 
       const svc = services.find((s) => s.service_id === ts.service_id)
       if (!svc) continue
-      const empIds = []
+      const empIds = takeAssignees(svc.service_id)
       additions.push({
         cart_id: crypto.randomUUID(),
         item_type: 'service',
@@ -747,7 +760,7 @@ function BillCreatePage() {
         unit_price: parseFloat(svc.price ?? 0),
         quantity: 1,
         employee_ids: empIds,
-        employee_id: null,
+        employee_id: empIds[0] || null,
         star_points: svc.star_points ?? 0,
         discount_percent: 0,
         is_multi_employee: svc.is_multi_employee ?? false,

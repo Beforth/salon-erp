@@ -15,6 +15,7 @@ import { tokenService } from '@/services/token.service'
 import { branchService } from '@/services/branch.service'
 import { printTokenSlip } from '@/components/TokenSlip'
 import TokenQrCode from '@/components/TokenQrCode'
+import TokenAssignmentList from '@/components/tokens/TokenAssignmentList'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
 import CreateTokenModal from '@/components/modals/CreateTokenModal'
 import TokenCategoriesDialog from '@/components/tokens/TokenCategoriesDialog'
@@ -76,6 +77,7 @@ export default function TokensPage() {
     queryFn: () => tokenService.getOpenTokens({ status: statusFilter, branch_id: selectedBranch, category_id: categoryFilter || undefined }),
     enabled: !!selectedBranch,
     refetchOnWindowFocus: true, // tokens are issued and closed all day
+    refetchInterval: 30_000, // waiting tokens get staff as people become free
   })
   const tokens = data?.data || []
 
@@ -94,6 +96,20 @@ export default function TokensPage() {
       queryClient.invalidateQueries({ queryKey: ['tokens'] })
     },
     onError: (err) => toast.error(err.response?.data?.error?.message || 'Failed to cancel'),
+  })
+
+  const assignmentMutation = useMutation({
+    mutationFn: ({ id, action }) => ({
+      done: tokenService.completeAssignment,
+      refuse: tokenService.refuseAssignment,
+      retry: tokenService.retryAssignment,
+    })[action](id),
+    onSuccess: (_res, { action }) => {
+      toast.success({ done: 'Marked as done', refuse: 'Passed to the next employee', retry: 'Asked again' }[action])
+      queryClient.invalidateQueries({ queryKey: ['tokens'] })
+      queryClient.invalidateQueries({ queryKey: ['rotation-queue'] })
+    },
+    onError: (err) => toast.error(err.response?.data?.error?.message || 'Could not update the token'),
   })
 
   return (
@@ -220,6 +236,13 @@ export default function TokensPage() {
                   {t.notes && (
                     <div className="mt-2 text-xs text-gray-500 italic truncate">"{t.notes}"</div>
                   )}
+                  <TokenAssignmentList
+                    assignments={t.assignments}
+                    busy={assignmentMutation.isPending}
+                    onAction={t.status === 'open' && can('tokens.assign')
+                      ? (action) => assignmentMutation.mutate({ id: t.id, action })
+                      : undefined}
+                  />
                   <div className="flex items-center gap-2 mt-3 pt-2 border-t">
                     <Button
                       type="button"
@@ -250,7 +273,7 @@ export default function TokensPage() {
                         <UserPlus className="h-4 w-4" />
                       </Button>
                     )}
-                    {t.status === 'open' && (
+                    {t.status === 'open' && can('tokens.assign') && (
                       <Button
                         type="button"
                         variant="ghost"
