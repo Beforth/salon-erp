@@ -60,6 +60,18 @@ function buildTokenSlipHTML(token, qrDataUrl = null, packagesMap = {}) {
     ? `<div class="services">${items.map(renderItem).join('')}</div>`
     : ''
 
+  // Who takes each service; several people on one share a line.
+  const staff = new Map()
+  for (const a of token.assignments || []) {
+    const key = a.slot ?? a.id
+    const row = staff.get(key) || { service: a.service_name, names: [] }
+    if (a.employee) row.names.push(a.employee.full_name)
+    staff.set(key, row)
+  }
+  const staffHtml = staff.size
+    ? `<div class="services"><div>Staff</div>${[...staff.values()].map((r) => `<div>• ${r.service}: ${r.names.join(', ') || 'Waiting'}</div>`).join('')}</div>`
+    : ''
+
   return `
     <!doctype html>
     <html>
@@ -143,6 +155,7 @@ function buildTokenSlipHTML(token, qrDataUrl = null, packagesMap = {}) {
         <div class="center customer">${customerLine}</div>
         <div class="center meta">${issuedAt}</div>
         ${servicesHtml}
+        ${staffHtml}
         <div class="testing">
           <strong>Testing mode</strong><br />
           Tokens are new — you may hit issues loading services or packages at billing.

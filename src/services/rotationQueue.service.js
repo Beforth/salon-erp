@@ -9,7 +9,7 @@ export const rotationQueueService = {
       },
     }),
 
-  pickNext: ({ branchId, serviceId, exclude = [], held = [], billAmount, hasPackage, customerGender }) =>
+  pickNext: ({ branchId, serviceId, exclude = [], held = [], billAmount, hasPackage, itemId }) =>
     api.post('/rotation-queue/pick', {
       branch_id: branchId,
       ...(serviceId ? { service_id: serviceId } : {}),
@@ -17,6 +17,6 @@ export const rotationQueueService = {
       held,
       ...(billAmount !== undefined ? { bill_amount: billAmount } : {}),
       ...(hasPackage ? { has_package: true } : {}),
-      ...(customerGender ? { customer_gender: customerGender } : {}),
+      ...(itemId ? { item_id: itemId } : {}),
     }),
 }

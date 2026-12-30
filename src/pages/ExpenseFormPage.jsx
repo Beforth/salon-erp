@@ -40,7 +40,11 @@ const initialFormData = {
   notes: '',
   other_category_text: '',
   other_payment_mode_text: '',
+  splits: null, // paid in parts: [{ mode, amount, upi_account_id, other_text }]
 }
+
+const blankPart = (mode, amount = '') => ({ mode, amount, upi_account_id: '', other_text: '' })
+const money = (n) => Math.round(n * 100) / 100
 
 function FormSection({ title, hint, children }) {
   return (
@@ -99,11 +103,12 @@ function ExpenseFormPage() {
   const branches = branchesData?.data || []
 
   // Fetch UPI accounts when payment mode is UPI
-  const isUpi = formData.payment_mode === 'upi'
+  const splits = formData.splits
+  const isUpi = !splits && formData.payment_mode === 'upi'
   const { data: upiAccountsData } = useQuery({
     queryKey: ['upi-accounts-active'],
     queryFn: () => upiAccountService.getAccounts({ is_active: true }),
-    enabled: isUpi,
+    enabled: isUpi || !!splits?.some((p) => p.mode === 'upi'),
   })
   const upiAccounts = upiAccountsData?.data || []
 
@@ -117,7 +122,7 @@ function ExpenseFormPage() {
   // Any other category can also be tied to an employee (e.g. something they bought for the salon).
   const hasEmployee = isStaffRelated || formData.for_employee
   const owedToEmployee = hasEmployee && !categoryName.startsWith('staff advance') && !categoryName.startsWith('staff salary')
-  const isOtherPaymentMode = formData.payment_mode === 'other'
+  const isOtherPaymentMode = !formData.splits && formData.payment_mode === 'other'
 
   // Fetch employees when Staff Advance selected
   const branchIdForEmployees = formData.branch_id || user?.branchId
@@ -148,6 +153,7 @@ function ExpenseFormPage() {
         notes: expense.notes || '',
         other_category_text: expense.other_category_text || '',
         other_payment_mode_text: expense.other_payment_mode_text || '',
+        splits: expense.payment_splits?.map((p) => ({ mode: p.mode, amount: String(p.amount), upi_account_id: p.upi_account_id || '', other_text: p.other_text || '' })) || null,
       })
     } else {
       setFormData({
@@ -219,6 +225,17 @@ function ExpenseFormPage() {
     setFormData((prev) => ({ ...prev, [field]: value }))
   }
 
+  // Splitting starts as half and half, cash and UPI.
+  const toggleSplit = (on) => setFormData((prev) => {
+    if (!on) return { ...prev, splits: null }
+    const total = parseFloat(prev.amount) || 0
+    const half = total ? String(money(total / 2)) : ''
+    const rest = total ? String(money(total - money(total / 2))) : ''
+    return { ...prev, payment_mode: '', upi_account_id: '', splits: [blankPart('cash', half), blankPart('upi', rest)] }
+  })
+  const setPart = (index, change) => setFormData((prev) => ({ ...prev, splits: prev.splits.map((p, i) => (i === index ? { ...p, ...change } : p)) }))
+  const remaining = money((parseFloat(formData.amount) || 0) - (splits || []).reduce((n, p) => n + (parseFloat(p.amount) || 0), 0))
+
   const handleSubmit = (e) => {
     e.preventDefault()
 
@@ -239,7 +256,7 @@ function ExpenseFormPage() {
       toast.error('Expense date is required')
       return
     }
-    if (!formData.payment_mode) {
+    if (!splits && !formData.payment_mode) {
       toast.error('Payment mode is required')
       return
     }
@@ -247,7 +264,12 @@ function ExpenseFormPage() {
       toast.error('Select the employee this is for')
       return
     }
-    if (formData.payment_mode === 'upi' && !formData.upi_account_id) {
+    if (splits) {
+      if (splits.some((p) => !(parseFloat(p.amount) > 0))) return toast.error('Enter an amount for every part of the payment')
+      if (splits.some((p) => p.mode === 'upi' && !p.upi_account_id)) return toast.error('UPI account is required for UPI payments')
+      if (remaining !== 0) return toast.error('The parts must add up to the amount')
+    }
+    if (!splits && formData.payment_mode === 'upi' && !formData.upi_account_id) {
       toast.error('UPI account is required for UPI payments')
       return
     }
@@ -258,8 +280,10 @@ function ExpenseFormPage() {
       amount: parseFloat(formData.amount),
       expense_date: formData.expense_date,
       expense_time: formData.expense_time || null,
-      payment_mode: formData.payment_mode,
-      upi_account_id: formData.upi_account_id || null,
+      ...(splits
+        ? { payment_splits: splits.map((p) => ({ mode: p.mode, amount: parseFloat(p.amount), upi_account_id: p.mode === 'upi' ? p.upi_account_id : null, other_text: p.mode === 'other' ? p.other_text.trim() || null : null })) }
+        : { payment_mode: formData.payment_mode }),
+      upi_account_id: splits ? null : formData.upi_account_id || null,
       employee_id: hasEmployee ? formData.employee_id || null : null,
       ...(owedToEmployee ? { is_paid: formData.is_paid } : {}),
       vendor_name: formData.vendor_name.trim() || null,
@@ -342,14 +366,46 @@ function ExpenseFormPage() {
             </FormSection>
 
             <FormSection title="Payment" hint="How it was paid">
-              <Field label="Payment Mode *">
-                <SearchableSelect
-                  options={PAYMENT_MODES}
-                  value={formData.payment_mode}
-                  onChange={(value) => handleChange('payment_mode', value)}
-                  placeholder="Select mode..."
-                />
-              </Field>
+              <label className="col-span-full flex cursor-pointer items-center gap-2 text-sm">
+                <input type="checkbox" className="h-4 w-4" checked={!!splits} onChange={(e) => toggleSplit(e.target.checked)} />
+                <span className="font-medium">Split payment</span>
+                <span className="text-xs text-muted-foreground">Paid partly one way, partly another</span>
+              </label>
+              {splits && (
+                <div className="col-span-full space-y-2">
+                  {splits.map((part, i) => (
+                    <div key={i} className="flex flex-wrap items-center gap-2">
+                      <div className="w-36">
+                        <SearchableSelect options={PAYMENT_MODES} value={part.mode} onChange={(value) => setPart(i, { mode: value })} placeholder="Mode..." />
+                      </div>
+                      <Input type="number" min="0" step="0.01" aria-label={`Amount of part ${i + 1}`} className="w-32" placeholder="₹" value={part.amount} onChange={(e) => setPart(i, { amount: e.target.value })} />
+                      {part.mode === 'upi' && (
+                        <div className="w-56">
+                          <SearchableSelect options={upiAccounts.map(acc => ({ value: acc.account_id, label: acc.name }))} value={part.upi_account_id} onChange={(value) => setPart(i, { upi_account_id: value })} placeholder="UPI account..." />
+                        </div>
+                      )}
+                      {part.mode === 'other' && <Input aria-label="Payment mode name" className="w-56" placeholder="Which mode?" maxLength={200} value={part.other_text} onChange={(e) => setPart(i, { other_text: e.target.value })} />}
+                      {splits.length > 2 && <Button type="button" size="sm" variant="ghost" onClick={() => setFormData((prev) => ({ ...prev, splits: prev.splits.filter((_, n) => n !== i) }))}>Remove</Button>}
+                    </div>
+                  ))}
+                  <div className="flex flex-wrap items-center gap-3">
+                    {splits.length < 5 && <Button type="button" size="sm" variant="outline" onClick={() => setFormData((prev) => ({ ...prev, splits: [...prev.splits, blankPart('card', remaining > 0 ? String(remaining) : '')] }))}>Add another part</Button>}
+                    <span className={`text-sm ${remaining === 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                      {remaining === 0 ? 'Parts match the amount' : remaining > 0 ? `₹${remaining} still to split` : `₹${-remaining} more than the amount`}
+                    </span>
+                  </div>
+                </div>
+              )}
+              {!splits && (
+                <Field label="Payment Mode *">
+                  <SearchableSelect
+                    options={PAYMENT_MODES}
+                    value={formData.payment_mode}
+                    onChange={(value) => handleChange('payment_mode', value)}
+                    placeholder="Select mode..."
+                  />
+                </Field>
+              )}
               {isOtherPaymentMode && (
                 <Field label="Specify Payment Mode *" htmlFor="exp-other-mode">
                   <Input id="exp-other-mode" value={formData.other_payment_mode_text} onChange={(e) => handleChange('other_payment_mode_text', e.target.value)} placeholder="Enter the payment mode" maxLength={200} />

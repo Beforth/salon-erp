@@ -80,7 +80,7 @@ export function OverrideLog() {
           <Table>
             <TableHeader>
               <TableRow className="bg-white hover:bg-white">
-                {['When', 'Service', 'Next in queue', 'Picked instead', 'Reason', 'Recorded by'].map((h) => <TableHead key={h} className="text-xs font-semibold uppercase tracking-wide text-gray-500">{h}</TableHead>)}
+                {['When', 'Service', 'Next in queue / removed', 'Picked instead', 'Reason', 'Recorded by'].map((h) => <TableHead key={h} className="text-xs font-semibold uppercase tracking-wide text-gray-500">{h}</TableHead>)}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -88,9 +88,9 @@ export function OverrideLog() {
               {rows.map((r) => (
                 <TableRow key={r.id} className="align-top">
                   <TableCell className="whitespace-nowrap text-xs">{when(r.at)}</TableCell>
-                  <TableCell className="text-sm">{r.service_name || '—'}{r.bill_number && <div className="text-xs text-muted-foreground">{r.bill_number}</div>}</TableCell>
+                  <TableCell className="text-sm">{r.service_name || '—'}{(r.bill_number || r.token_number) && <div className="text-xs text-muted-foreground">{r.bill_number || `Token ${r.token_number}`}</div>}</TableCell>
                   <TableCell>{r.suggested_employee || '—'}</TableCell>
-                  <TableCell className="font-medium">{r.chosen_employee}</TableCell>
+                  <TableCell className="font-medium">{r.chosen_employee || 'Removed'}</TableCell>
                   <TableCell className="text-sm">{r.reason}{r.note && <div className="text-xs text-muted-foreground">{r.note}</div>}</TableCell>
                   <TableCell className="text-xs">{r.recorded_by || '—'}</TableCell>
                 </TableRow>

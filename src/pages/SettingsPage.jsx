@@ -400,7 +400,7 @@ function SettingsPage() {
           <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
           <p className="text-gray-500">Manage your salon configuration</p>
         </div>
-        {!['roles', 'queue-records', 'incentives', 'employee-screen'].includes(activeTab) && !(activeTab === 'employees' && employeesView === 'types') && (
+        {!['roles', 'queue-records', 'incentives'].includes(activeTab) && !(activeTab === 'employees' && employeesView !== 'settings') && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
@@ -458,12 +458,6 @@ function SettingsPage() {
             <Users className="h-4 w-4" />
             <span className="hidden sm:inline">Employees</span>
           </TabsTrigger>
-          {canManage && (
-            <TabsTrigger value="employee-screen" className="flex items-center gap-2">
-              <Smartphone className="h-4 w-4" />
-              <span className="hidden sm:inline">Employee Screen</span>
-            </TabsTrigger>
-          )}
           <TabsTrigger value="incentives" className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4" />
             <span className="hidden sm:inline">Incentives</span>
@@ -489,15 +483,6 @@ function SettingsPage() {
         {isOwner && (
           <TabsContent value="roles">
             <RolesPanel />
-          </TabsContent>
-        )}
-
-        {canManage && (
-          <TabsContent value="employee-screen">
-            <div className="space-y-4">
-              <EmployeeScreenPanel />
-              <NoticesPanel />
-            </div>
           </TabsContent>
         )}
 
@@ -859,7 +844,7 @@ function SettingsPage() {
         {/* Employee Settings */}
         <TabsContent value="employees">
           <div className="mb-4 inline-flex rounded-lg border bg-gray-100 p-1">
-            {[['settings', 'Employee settings', Users], ['types', 'Employee types', Briefcase]].map(([key, label, Icon]) => (
+            {[['settings', 'Employee settings', Users], ['types', 'Employee types', Briefcase], ...(canManage ? [['screen', 'Employee screen', Smartphone]] : [])].map(([key, label, Icon]) => (
               <button
                 key={key}
                 type="button"
@@ -870,7 +855,12 @@ function SettingsPage() {
               </button>
             ))}
           </div>
-          {employeesView === 'types' ? <EmployeeTypesPanel /> : (
+          {employeesView === 'types' ? <EmployeeTypesPanel /> : employeesView === 'screen' ? (
+            <div className="space-y-4">
+              <EmployeeScreenPanel />
+              <NoticesPanel />
+            </div>
+          ) : (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
