@@ -15,6 +15,9 @@ import { tokenService } from '@/services/token.service'
 import { branchService } from '@/services/branch.service'
 import { printTokenSlip } from '@/components/TokenSlip'
 import TokenQrCode from '@/components/TokenQrCode'
+import TokenDetails from '@/components/tokens/TokenDetails'
+import AssignStaffDialog from '@/components/tokens/AssignStaffDialog'
+import QueueOverrideDialog from '@/components/modals/QueueOverrideDialog'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
 import CreateTokenModal from '@/components/modals/CreateTokenModal'
 import TokenCategoriesDialog from '@/components/tokens/TokenCategoriesDialog'
@@ -76,6 +79,7 @@ export default function TokensPage() {
     queryFn: () => tokenService.getOpenTokens({ status: statusFilter, branch_id: selectedBranch, category_id: categoryFilter || undefined }),
     enabled: !!selectedBranch,
     refetchOnWindowFocus: true, // tokens are issued and closed all day
+    refetchInterval: 10_000, // waiting tokens get staff as people become free
   })
   const tokens = data?.data || []
 
@@ -94,6 +98,23 @@ export default function TokensPage() {
       queryClient.invalidateQueries({ queryKey: ['tokens'] })
     },
     onError: (err) => toast.error(err.response?.data?.error?.message || 'Failed to cancel'),
+  })
+
+  const [openId, setOpenId] = useState(null) // the token card opened with its arrow
+  const [passing, setPassing] = useState(null) // passing to the next person asks why first
+  const [choosing, setChoosing] = useState(null) // a waiting service to choose staff for
+  const assignmentMutation = useMutation({
+    mutationFn: ({ id, action, employeeId, reason }) => ({
+      done: tokenService.completeAssignment,
+      refuse: tokenService.refuseAssignment,
+      retry: tokenService.retryAssignment,
+    })[action](id, employeeId, reason),
+    onSuccess: (_res, { action }) => {
+      toast.success({ done: 'Marked as done', refuse: 'Passed to the next employee', retry: 'Asked again' }[action])
+      queryClient.invalidateQueries({ queryKey: ['tokens'] })
+      queryClient.invalidateQueries({ queryKey: ['rotation-queue'] })
+    },
+    onError: (err) => toast.error(err.response?.data?.error?.message || 'Could not update the token'),
   })
 
   return (
@@ -183,7 +204,7 @@ export default function TokensPage() {
               No {statusFilter} tokens for today.
             </p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 items-start md:grid-cols-2 lg:grid-cols-3 gap-3">
               {tokens.map((t) => (
                 <div key={t.id} className="border rounded-lg p-4 hover:border-primary/50 transition-colors">
                   <div className="flex items-start justify-between mb-2">
@@ -210,16 +231,19 @@ export default function TokensPage() {
                   {t.customer_phone_snap && (
                     <div className="text-xs text-gray-500">{t.customer_phone_snap}</div>
                   )}
-                  {(t.services_requested?.length ?? 0) > 0 && (
-                    <div className="mt-2 text-xs text-gray-600">
-                      {t.services_requested
-                        .map((it) => (it.kind === 'package' ? `📦 ${it.name || it.service_name}` : (it.name || it.service_name)))
-                        .join(', ')}
-                    </div>
-                  )}
-                  {t.notes && (
-                    <div className="mt-2 text-xs text-gray-500 italic truncate">"{t.notes}"</div>
-                  )}
+                  <TokenDetails
+                    token={t}
+                    open={openId === t.id}
+                    onToggle={() => setOpenId(openId === t.id ? null : t.id)}
+                    busy={assignmentMutation.isPending}
+                    onAction={t.status === 'open' && can('tokens.assign')
+                      ? (action, row) => {
+                        if (action === 'choose') setChoosing({ tokenId: t.id, assignment: row })
+                        else if (action === 'refuse') setPassing({ tokenId: t.id, employee: row.employee })
+                        else assignmentMutation.mutate({ id: t.id, action, employeeId: row?.employee?.id })
+                      }
+                      : undefined}
+                  />
                   <div className="flex items-center gap-2 mt-3 pt-2 border-t">
                     <Button
                       type="button"
@@ -250,7 +274,7 @@ export default function TokensPage() {
                         <UserPlus className="h-4 w-4" />
                       </Button>
                     )}
-                    {t.status === 'open' && (
+                    {t.status === 'open' && can('tokens.assign') && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -277,6 +301,19 @@ export default function TokensPage() {
       </Card>
 
       <TokenCategoriesDialog open={categoriesOpen} onOpenChange={setCategoriesOpen} />
+
+      <QueueOverrideDialog branchId={selectedBranch}
+        removing
+        open={!!passing}
+        onOpenChange={(o) => !o && setPassing(null)}
+        chosenName={passing?.employee.full_name || ''}
+        onConfirm={(reason) => {
+          assignmentMutation.mutate({ id: passing.tokenId, action: 'refuse', employeeId: passing.employee.id, reason })
+          setPassing(null)
+        }}
+      />
+
+      <AssignStaffDialog branchId={selectedBranch} target={choosing} onClose={() => setChoosing(null)} />
 
       <CreateTokenModal
         open={createOpen}

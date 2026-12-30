@@ -20,6 +20,9 @@ import { serviceService } from '@/services/service.service'
 import { fuzzyMatch, fuzzyScore } from '@/lib/utils'
 import { printTokenSlip } from '@/components/TokenSlip'
 import TokenQrCode from '@/components/TokenQrCode'
+import TokenAssignmentList from '@/components/tokens/TokenAssignmentList'
+import TokenStaffPicker from '@/components/tokens/TokenStaffPicker'
+import { chosenFor, needsFor } from '@/lib/tokenStaff'
 import { PhoneSafeInput } from '@/components/ui/phone-safe-input'
 import { can } from '@/lib/permissions'
 
@@ -52,6 +55,8 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
 
   const [notes, setNotes] = useState('')
   const [categoryId, setCategoryId] = useState('')
+  const [picks, setPicks] = useState({}) // staff rows changed by hand: { [slot]: { ids, reasons } }
+  const [choices, setChoices] = useState({}) // either/or parts of packages: { [group_id]: { package_id, group_id, service_id } }
   const [createdToken, setCreatedToken] = useState(null)
 
   const customerBoxRef = useRef(null)
@@ -87,6 +92,8 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
       setSelectedItems([])
       setNotes('')
       setCategoryId('')
+      setPicks({})
+      setChoices({})
       setCreatedToken(null)
       setGroupWith(groupWithProp)
     }
@@ -150,6 +157,21 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
       .slice(0, 25)
   }, [itemOptions, itemSearch, selectedItems, itemKindFilter])
 
+  const serviceIds = selectedItems.filter((i) => i.kind === 'service').map((i) => i.id)
+  const packageIds = selectedItems.filter((i) => i.kind === 'package').map((i) => i.id)
+  const packageChoices = Object.values(choices).filter((c) => packageIds.includes(c.package_id))
+  const { data: staffData, refetch: refetchStaff, isPlaceholderData: staffStale } = useQuery({
+    queryKey: ['token-staff', effectiveBranchId, serviceIds, packageIds, packageChoices],
+    queryFn: () => tokenService.suggestStaff({ branch_id: effectiveBranchId, service_ids: serviceIds, package_ids: packageIds, package_choices: packageChoices }),
+    placeholderData: (previous) => previous,
+    enabled: open && !createdToken && !!effectiveBranchId && selectedItems.length > 0,
+    refetchInterval: 15000,
+  })
+  const staffRows = selectedItems.length > 0 ? staffData?.data || [] : []
+  // Rows are numbered by position, so a change of items starts the picks again.
+  const itemsKey = selectedItems.map((i) => `${i.kind}:${i.id}`).join()
+  useEffect(() => { setPicks({}) }, [itemsKey])
+
   const handleSelectCustomer = (customer) => {
     setSelectedCustomer(customer)
     setCustomerSearch(customer.customer_name)
@@ -193,6 +215,9 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
       }
     },
     onError: (err) => {
+      // The queue may have moved since the staff were shown.
+      if (err.response?.status === 409) setPicks({})
+      refetchStaff()
       toast.error(err.response?.data?.error?.message || 'Failed to create token')
     },
   })
@@ -203,7 +228,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
     setCustomerSearch(''); setShowCustomerDropdown(false); setSelectedCustomer(null)
     setNewCustomerMode(false); setNewCustomerName(''); setNewCustomerPhone('')
     setItemSearch(''); setItemKindFilter('all'); setShowItemDropdown(false); setSelectedItems([])
-    setNotes(''); setCategoryId('')
+    setNotes(''); setCategoryId(''); setPicks({}); setChoices({})
     setCreatedToken(null)
   }
 
@@ -237,14 +262,31 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
       return
     }
 
-    const service_ids = selectedItems.filter((i) => i.kind === 'service').map((i) => i.id)
-    const package_ids = selectedItems.filter((i) => i.kind === 'package').map((i) => i.id)
+    const assignments = []
+    for (const row of staffRows) {
+      const ids = chosenFor(row, picks)
+      const overrides = []
+      const removals = Object.entries(picks[row.slot]?.removals || {})
+        .filter(([id]) => !ids.includes(id))
+        .map(([employee_id, reason]) => ({ employee_id, ...reason }))
+      for (const need of needsFor(row, ids, picks[row.slot]?.removals)) {
+        const reason = picks[row.slot]?.reasons?.[need.chosen]
+        if (!reason) {
+          toast.error(`Give a reason for the employee on ${row.service_name}`)
+          return
+        }
+        overrides.push({ employee_id: need.chosen, ...reason })
+      }
+      assignments.push({ service_id: row.service_id, package_id: row.package_id, employee_ids: ids, overrides, removals })
+    }
 
     createMutation.mutate({
       branch_id: effectiveBranchId,
       customer: customerPayload,
-      service_ids: service_ids.length > 0 ? service_ids : undefined,
-      package_ids: package_ids.length > 0 ? package_ids : undefined,
+      service_ids: serviceIds.length > 0 ? serviceIds : undefined,
+      package_ids: packageIds.length > 0 ? packageIds : undefined,
+      assignments: assignments.length > 0 ? assignments : undefined,
+      package_choices: packageChoices.length > 0 ? packageChoices : undefined,
       notes: notes.trim() || undefined,
       category_id: categoryId || undefined,
       group_with: groupWith?.id || undefined,
@@ -253,13 +295,14 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-[560px]">
+      {/* A panel from the right, half the screen wide, with its buttons always in view. */}
+      <DialogContent className="left-auto right-0 top-0 flex h-[100dvh] max-h-[100dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 rounded-none border-y-0 border-r-0 p-0 duration-300 data-[state=closed]:zoom-out-100 data-[state=open]:zoom-in-100 data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:w-1/2 sm:min-w-[480px] sm:max-w-[760px] sm:p-0">
         {createdToken ? (
           <>
-            <DialogHeader>
+            <DialogHeader className="border-b px-4 py-3 sm:px-6">
               <DialogTitle>Token created</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4 py-2">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
               <div className="text-center">
                 <p className="text-sm text-gray-500 mb-1">Token number</p>
                 <p className="text-3xl font-bold tracking-wide text-primary">{createdToken.token_number}</p>
@@ -281,6 +324,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
                   ))}
                 </div>
               )}
+              <TokenAssignmentList assignments={createdToken.assignments} />
               <div className="flex flex-col items-center gap-2">
                 <TokenQrCode token={createdToken} size={180} />
                 <p className="text-xs text-gray-500 text-center max-w-xs">
@@ -291,7 +335,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
                 Testing mode — token billing is still being refined. If something does not load correctly, staff can add items manually. Sorry for any inconvenience.
               </p>
             </div>
-            <DialogFooter>
+            <DialogFooter className="gap-2 border-t px-4 py-3 sm:px-6">
               <Button
                 type="button"
                 variant="outline"
@@ -309,16 +353,17 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
           </>
         ) : (
           <>
-        <DialogHeader>
+        <DialogHeader className="border-b px-4 py-3 sm:px-6">
           <DialogTitle>{groupWith ? 'New token for the family' : 'New Token'}</DialogTitle>
         </DialogHeader>
         {groupWith && (
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+          <p className="mx-4 mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 sm:mx-6">
             Coming with <b>{groupWith.customer_name_snap}</b> ({groupWith.token_number}). Their tokens are linked, so billing shows who is still waiting.
           </p>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6">
           {/* Customer search (billing-style) */}
           <div className="space-y-2">
             <Label>Customer *</Label>
@@ -529,6 +574,23 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
             </p>
           </div>
 
+          {staffRows.length > 0 && (
+            <div className="space-y-2">
+              <Label>Staff (next in the queue)</Label>
+              <TokenStaffPicker
+                branchId={effectiveBranchId}
+                rows={staffRows}
+                picks={picks}
+                onChange={setPicks}
+                onChoose={(row, serviceId) => {
+                  // The rows can shift, so hand picks start again.
+                  setPicks({})
+                  setChoices((c) => ({ ...c, [row.group_id]: { package_id: row.package_id, group_id: row.group_id, service_id: serviceId } }))
+                }}
+              />
+            </div>
+          )}
+
           {/* Category: each one numbers on its own */}
           {categories.length > 0 && (
             <div className="space-y-2">
@@ -562,11 +624,13 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
             />
           </div>
 
-          <DialogFooter>
+          </div>
+
+          <DialogFooter className="gap-2 border-t px-4 py-3 sm:px-6">
             <Button type="button" variant="outline" onClick={() => handleClose(false)} disabled={createMutation.isPending}>
               Cancel
             </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
+            <Button type="submit" disabled={createMutation.isPending || (staffStale && selectedItems.length > 0)}>
               {createMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Create &amp; Print
             </Button>

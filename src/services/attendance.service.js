@@ -13,6 +13,7 @@ export const attendanceService = {
   updateTimes: (data) => api.post('/attendance/update-times', data),
   markDay: (data) => api.post('/attendance/mark-day', data),
   getDayBreaks: (attendanceId) => api.get(`/attendance/day/${attendanceId}/breaks`),
+  getMyOverview: () => api.get('/attendance/self/overview'),
   getSelfConfig: () => api.get('/attendance/self/config'),
   selfPunch: (formData) =>
     api.post('/attendance/self/punch', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),

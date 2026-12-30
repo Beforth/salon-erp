@@ -54,7 +54,7 @@ function StartServiceModal({ open, onOpenChange, item }) {
     if (isAdding || !branchId || !serviceId) return
     let cancelled = false
     setPickingQueue(true)
-    rotationQueueService.pickNext({ branchId, serviceId, exclude: [], held: [] })
+    rotationQueueService.pickNext({ branchId, serviceId, itemId: item?.item_id, exclude: [], held: [] })
       .then((res) => {
         const row = res?.data ?? null
         if (cancelled || !row?.employee_id) return
@@ -91,7 +91,7 @@ function StartServiceModal({ open, onOpenChange, item }) {
     if (!branchId) return
     setPickingQueue(true)
     try {
-      const res = await rotationQueueService.pickNext({ branchId, serviceId: serviceId || undefined, exclude: [...takenIds], held: [] })
+      const res = await rotationQueueService.pickNext({ branchId, serviceId: serviceId || undefined, itemId: item?.item_id, exclude: [...takenIds], held: [] })
       const row = res?.data ?? null
       if (!row?.employee_id) {
         toast.warning('No eligible employee in the check-in queue')
@@ -242,7 +242,7 @@ function StartServiceModal({ open, onOpenChange, item }) {
         </DialogFooter>
       </DialogContent>
 
-      <QueueOverrideDialog
+      <QueueOverrideDialog branchId={branchId}
         open={!!pendingPick}
         onOpenChange={(o) => !o && setPendingPick(null)}
         suggestedName={suggested?.full_name}

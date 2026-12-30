@@ -45,6 +45,7 @@ function CompletePendingServiceModal({ open, onOpenChange, item }) {
       const res = await rotationQueueService.pickNext({
         branchId,
         serviceId: serviceId || undefined,
+        itemId: item?.item_id,
         exclude,
         held: [],
       })
@@ -54,7 +55,7 @@ function CompletePendingServiceModal({ open, onOpenChange, item }) {
       console.warn('Rotation queue pick failed:', err)
       return null
     }
-  }, [branchId, serviceId])
+  }, [branchId, serviceId, item?.item_id])
 
   useEffect(() => {
     if (!open) return

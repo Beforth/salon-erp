@@ -42,6 +42,7 @@ import {
   MapPin,
   Briefcase,
   History,
+  Smartphone,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import IncentiveConfigModal from '@/components/modals/IncentiveConfigModal'
@@ -52,6 +53,8 @@ import GeofencePanel from '@/components/settings/GeofencePanel'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
 import RolesPanel from '@/components/settings/RolesPanel'
+import EmployeeScreenPanel from '@/components/settings/EmployeeScreenPanel'
+import NoticesPanel from '@/components/settings/NoticesPanel'
 import EmployeeTypesPanel from '@/components/settings/EmployeeTypesPanel'
 import QueueBreakRecordsPanel from '@/components/settings/QueueBreakRecordsPanel'
 import { useUrlState } from '@/hooks/useUrlState'
@@ -397,7 +400,7 @@ function SettingsPage() {
           <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
           <p className="text-gray-500">Manage your salon configuration</p>
         </div>
-        {!['roles', 'queue-records', 'incentives'].includes(activeTab) && !(activeTab === 'employees' && employeesView === 'types') && (
+        {!['roles', 'queue-records', 'incentives'].includes(activeTab) && !(activeTab === 'employees' && employeesView !== 'settings') && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
@@ -841,7 +844,7 @@ function SettingsPage() {
         {/* Employee Settings */}
         <TabsContent value="employees">
           <div className="mb-4 inline-flex rounded-lg border bg-gray-100 p-1">
-            {[['settings', 'Employee settings', Users], ['types', 'Employee types', Briefcase]].map(([key, label, Icon]) => (
+            {[['settings', 'Employee settings', Users], ['types', 'Employee types', Briefcase], ...(canManage ? [['screen', 'Employee screen', Smartphone]] : [])].map(([key, label, Icon]) => (
               <button
                 key={key}
                 type="button"
@@ -852,7 +855,12 @@ function SettingsPage() {
               </button>
             ))}
           </div>
-          {employeesView === 'types' ? <EmployeeTypesPanel /> : (
+          {employeesView === 'types' ? <EmployeeTypesPanel /> : employeesView === 'screen' ? (
+            <div className="space-y-4">
+              <EmployeeScreenPanel />
+              <NoticesPanel />
+            </div>
+          ) : (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

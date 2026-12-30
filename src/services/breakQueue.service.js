@@ -7,7 +7,8 @@ export const breakQueueService = {
   updateBreakType: (id, data) => api.put(`/break-queue/break-types/${id}`, data),
   deleteBreakType: (id) => api.delete(`/break-queue/break-types/${id}`),
 
-  getReasons: ({ all = false } = {}) => api.get('/break-queue/override-reasons', { params: all ? { all: true } : {} }),
+  // With a branch, each reason also says what it costs there.
+  getReasons: ({ all = false, branchId } = {}) => api.get('/break-queue/override-reasons', { params: { ...(all ? { all: true } : {}), ...(branchId ? { branch_id: branchId } : {}) } }),
   createReason: (data) => api.post('/break-queue/override-reasons', data),
   updateReason: (id, data) => api.put(`/break-queue/override-reasons/${id}`, data),
   deleteReason: (id) => api.delete(`/break-queue/override-reasons/${id}`),

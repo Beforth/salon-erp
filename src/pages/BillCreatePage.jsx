@@ -212,10 +212,17 @@ function BillCreatePage() {
     // A previous (back-dated) bill is about the past: today's queue says nothing about who did the work.
     if (!selectedBranch || billType === 'previous') return null
     try {
+      // Staff rules look at the whole bill, including the service being added.
+      const inCart = cartItems.reduce((sum, i) => sum + (Number(i.unit_price) || 0) * (i.quantity || 1), 0)
+      const adding = cartItems.some((i) => i.service_id === serviceId)
+        ? 0
+        : Number(services.find((s) => s.service_id === serviceId)?.price) || 0
       const res = await rotationQueueService.pickNext({
         branchId: selectedBranch,
         serviceId: serviceId || undefined,
         exclude,
+        billAmount: inCart + adding,
+        hasPackage: cartItems.some((i) => i.item_type === 'package'),
       })
       const picked = res?.data?.data ?? res?.data ?? null
       return picked?.employee_id ? picked : null
@@ -544,7 +551,7 @@ function BillCreatePage() {
   }
 
   // Build a package cart line from token data (auto-picks first OR option + queue employees).
-  const buildTokenPackageCartItem = async (rawPkg) => {
+  const buildTokenPackageCartItem = async (rawPkg, takeAssignees, loadedAssignments) => {
     const pkg = {
       id: rawPkg.package_id,
       name: rawPkg.package_name,
@@ -560,9 +567,7 @@ function BillCreatePage() {
     let unallocated = 0
     let usedDefaultOrChoices = hasGroups
 
-    const assignEmployees = async (ps) => {
-      return []
-    }
+    const assignEmployees = async (ps) => takeAssignees(ps.service_id, rawPkg.package_id)
 
     if (standaloneServices.length > 0 || hasGroups) {
       const selectedServices = []
@@ -582,8 +587,19 @@ function BillCreatePage() {
         })
       }
 
+      // The token's rows for this package that no fixed service accounts for are the either/or choices.
+      const fromToken = (loadedAssignments || []).filter((a) => a.package_id === rawPkg.package_id)
+      const claimed = new Set()
+      for (const s of standaloneServices) {
+        const match = fromToken.find((a) => a.service_id === s.service_id && !claimed.has(a.slot ?? a.id))
+        if (match) claimed.add(match.slot ?? match.id)
+      }
+
       for (const g of serviceGroups) {
-        const chosen = (g.services || [])[0]
+        // The option picked on the token, else the first.
+        const match = fromToken.find((a) => !claimed.has(a.slot ?? a.id) && (g.services || []).some((s) => s.service_id === a.service_id))
+        if (match) claimed.add(match.slot ?? match.id)
+        const chosen = (g.services || []).find((s) => s.service_id === match?.service_id) || (g.services || [])[0]
         if (!chosen) continue
         const empIds = await assignEmployees(chosen)
         selectedServices.push({
@@ -715,6 +731,17 @@ function BillCreatePage() {
     let packageOrDefaultCount = 0
     const missingPackages = []
 
+    // Whoever served the token is filled in on the matching service.
+    const unused = [...(token.assignments || [])]
+    const takeAssignees = (serviceId, packageId = null) => {
+      const first = unused.find((a) => a.employee && a.service_id === serviceId && (a.package_id || null) === packageId)
+      if (!first) return []
+      // Everyone on the same service of the token goes on the line.
+      const same = unused.filter((a) => a === first || (first.slot != null && a.slot === first.slot && a.employee))
+      for (const a of same) unused.splice(unused.indexOf(a), 1)
+      return same.map((a) => a.employee.id)
+    }
+
     for (const ts of tokenItems) {
       // Legacy shape: no `kind`, but `service_id` set → treat as service.
       const kind = ts.kind || (ts.service_id ? 'service' : ts.package_id ? 'package' : null)
@@ -726,7 +753,7 @@ function BillCreatePage() {
           continue
         }
         try {
-          const { cartItem, unallocated, usedDefaultOrChoices } = await buildTokenPackageCartItem(rawPkg)
+          const { cartItem, unallocated, usedDefaultOrChoices } = await buildTokenPackageCartItem(rawPkg, takeAssignees, token.assignments)
           additions.push(cartItem)
           unallocatedCount += unallocated
           if (usedDefaultOrChoices) packageOrDefaultCount += 1
@@ -738,7 +765,7 @@ function BillCreatePage() {
 
       const svc = services.find((s) => s.service_id === ts.service_id)
       if (!svc) continue
-      const empIds = []
+      const empIds = takeAssignees(svc.service_id)
       additions.push({
         cart_id: crypto.randomUUID(),
         item_type: 'service',
@@ -747,7 +774,7 @@ function BillCreatePage() {
         unit_price: parseFloat(svc.price ?? 0),
         quantity: 1,
         employee_ids: empIds,
-        employee_id: null,
+        employee_id: empIds[0] || null,
         star_points: svc.star_points ?? 0,
         discount_percent: 0,
         is_multi_employee: svc.is_multi_employee ?? false,
@@ -3799,7 +3826,7 @@ function BillCreatePage() {
         description={skillWarnMsg}
       />
 
-      <QueueOverrideDialog
+      <QueueOverrideDialog branchId={selectedBranch}
         open={!!pendingSlotPick}
         onOpenChange={(o) => !o && setPendingSlotPick(null)}
         suggestedName={queueSuggestion?.full_name}

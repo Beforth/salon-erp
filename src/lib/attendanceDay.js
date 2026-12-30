@@ -30,11 +30,17 @@ export function formatLate(minutes) {
   return formatHours(n / 60)
 }
 
+/** "10:00–20:00", or "starts 10:00" when the end time is hidden. */
+export function formatShiftTime(shift, hideShiftEnd) {
+  return hideShiftEnd ? `starts ${shift.start_time}` : `${shift.start_time}–${shift.end_time}`
+}
+
 /**
  * One plain-language verdict for a day's record.
  * tone: 'ok' | 'warn' | 'bad' | 'muted'
+ * hideShiftEnd: show only when the shift starts (what employees see).
  */
-export function describeDay(record) {
+export function describeDay(record, { hideShiftEnd = false } = {}) {
   if (!record) return null
   const shift = record.shift
   const penaltyHours = Number(record.late_penalty_hours || 0)
@@ -46,7 +52,7 @@ export function describeDay(record) {
     return { tone: 'muted', title: 'No shift assigned for this day', detail: 'Late penalty is only calculated for days with an assigned shift.' }
   }
   if (!record.check_in) {
-    return { tone: 'muted', title: `${shift.name} · ${shift.start_time}–${shift.end_time}`, detail: 'Not checked in yet.' }
+    return { tone: 'muted', title: `${shift.name} · ${formatShiftTime(shift, hideShiftEnd)}`, detail: 'Not checked in yet.' }
   }
   if (record.status === 'half_day') {
     return { tone: 'bad', title: 'Half day', detail: penalty > 0 ? `Late ${formatLate(late)} · ${deducted} deducted` : `Late ${formatLate(late)}` }

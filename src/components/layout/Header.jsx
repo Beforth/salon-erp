@@ -211,7 +211,7 @@ function Header({ onMenuClick }) {
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
-            className="w-80 max-h-[20rem] overflow-y-auto rounded-xl bg-popover border shadow-lg p-2"
+            className="min-w-[20rem] max-w-[calc(100vw-1rem)] max-h-[70vh] overflow-y-auto rounded-xl bg-popover border shadow-lg p-2"
             onPointerDown={(e) => e.stopPropagation()}
           >
             {queueOpen && effectiveBranchId && (

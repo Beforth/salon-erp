@@ -43,6 +43,8 @@ import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
 import { useCan } from '@/lib/permissions'
 
+import SkillRulesTable from '@/components/staff/SkillRulesTable'
+
 const ROLES = [
   { value: 'employee', label: 'Employee' },
   { value: 'cashier', label: 'Cashier' },
@@ -80,6 +82,7 @@ const initialFormData = {
   has_flexible_timing: false,
   employee_type_id: '',
   skill_ids: [],
+  skill_rules: [],
 }
 
 const initialAssetForm = {
@@ -117,6 +120,7 @@ const PATCHABLE_FIELDS = [
   'has_flexible_timing',
   'employee_type_id',
   'skill_ids',
+  'skill_rules',
 ]
 
 function normalizeFieldValue(field, value) {
@@ -124,6 +128,11 @@ function normalizeFieldValue(field, value) {
   if (field === 'base_salary') return parseFloat(value) || null
   if (field === 'additional_branches' || field === 'skill_ids') {
     return [...(value || [])].sort()
+  }
+  if (field === 'skill_rules') {
+    return [...(value || [])]
+      .sort((a, b) => a.skill_id.localeCompare(b.skill_id))
+      .map((r) => [r.skill_id, r.anytime, r.packages, r.min_bill_amount === null ? null : String(r.min_bill_amount), r.if_no_one])
   }
   if (typeof value === 'boolean') return value
   return String(value).trim()
@@ -287,6 +296,9 @@ function StaffFormPage() {
         skill_ids: has
           ? prev.skill_ids.filter((id) => id !== skillId)
           : [...prev.skill_ids, skillId],
+        skill_rules: has
+          ? prev.skill_rules.filter((r) => r.skill_id !== skillId)
+          : [...prev.skill_rules, { skill_id: skillId, anytime: false, packages: false, min_bill_amount: null, if_no_one: false }],
       }
     })
   }
@@ -367,6 +379,13 @@ function StaffFormPage() {
         has_flexible_timing: staff.employee_details?.has_flexible_timing ?? false,
         employee_type_id: staff.employee_details?.employee_type_id || '',
         skill_ids: (staff.skills || []).map((s) => s.id),
+        skill_rules: (staff.skills || []).map((s) => ({
+          skill_id: s.id,
+          anytime: Boolean(s.anytime),
+          packages: Boolean(s.packages),
+          min_bill_amount: s.min_bill_amount == null ? null : String(s.min_bill_amount),
+          if_no_one: Boolean(s.if_no_one),
+        })),
       }
       setFormData(loadedFormData)
       setOriginalFormData(loadedFormData)
@@ -523,6 +542,12 @@ function StaffFormPage() {
       return
     }
 
+    if (formData.skill_rules.some((r) => r.min_bill_amount !== null && String(r.min_bill_amount).trim() === '')) {
+      toast.error('Enter the bill amount for each ticked skill')
+      setActiveTab('skills')
+      return
+    }
+
     if (isEditing) {
       if (!originalFormData) {
         toast.error('Staff data is still loading')
@@ -530,6 +555,10 @@ function StaffFormPage() {
       }
 
       const data = buildStaffPatchPayload(formData, originalFormData)
+      if (data.skill_ids || data.skill_rules) {
+        data.skill_ids = formData.skill_ids
+        data.skill_rules = formData.skill_rules
+      }
       if (Object.keys(data).length === 0) {
         toast.info('No changes to save')
         return
@@ -1167,7 +1196,7 @@ function StaffFormPage() {
                 <div>
                   <Label>Skills</Label>
                   <p className="text-xs text-gray-500 mt-1">
-                    Tap a skill to assign it to this employee. The system uses these to auto-allocate work at billing time — services that need a skill go to the next available employee who has it.
+                    Tap a skill to add it, then tick its rules in the table. The system uses these to auto-allocate work at billing time — services that need a skill go to the next available employee who has it.
                   </p>
                 </div>
                 {allSkills.length === 0 ? (
@@ -1186,6 +1215,7 @@ function StaffFormPage() {
                           <button
                             key={skill.id}
                             type="button"
+                            aria-pressed={selected}
                             onClick={() => toggleSkill(skill.id)}
                             className={
                               selected
@@ -1201,6 +1231,12 @@ function StaffFormPage() {
                     <p className="text-xs text-gray-400">
                       {formData.skill_ids.length} of {allSkills.length} selected
                     </p>
+                    <SkillRulesTable
+                      skills={allSkills}
+                      rules={formData.skill_rules}
+                      onChange={(rules) => handleChange('skill_rules', rules)}
+                      onRemove={toggleSkill}
+                    />
                   </>
                 )}
               </TabsContent>
