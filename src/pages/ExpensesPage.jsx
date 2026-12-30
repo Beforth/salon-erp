@@ -387,13 +387,22 @@ function ExpensesPage() {
         { header: 'Amount', className: 'text-right font-bold tabular-nums', cell: (x) => formatCurrency(x.amount) },
         {
           header: 'Mode', wrap: true,
-          cell: (x) => (
+          cell: (x) => (x.payment_splits ? (
+            <div className="space-y-0.5">
+              {x.payment_splits.map((p, i) => (
+                <div key={i} className="whitespace-nowrap">
+                  <Badge variant="secondary">{PAYMENT_MODE_LABELS[p.mode] || p.mode}</Badge>
+                  <span className="ml-1 text-xs tabular-nums text-gray-600">{formatCurrency(p.amount)}{p.upi_account_name || p.other_text ? ` (${p.upi_account_name || p.other_text})` : ''}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
             <>
               <Badge variant="secondary">{PAYMENT_MODE_LABELS[x.payment_mode] || x.payment_mode}</Badge>
               {x.upi_account_name && <span className="ml-1 text-xs text-gray-500">({x.upi_account_name})</span>}
               {x.other_payment_mode_text && <span className="ml-1 text-xs text-gray-500">({x.other_payment_mode_text})</span>}
             </>
-          ),
+          )),
         },
         ...(isOwner ? [{ header: 'Branch', cell: (x) => x.branch_name }] : []),
         { header: 'Created by', className: 'max-w-[120px]', cell: (x) => x.created_by_name },

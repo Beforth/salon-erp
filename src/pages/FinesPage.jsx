@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Gavel, Loader2, Pencil, Plus, RotateCcw, Tags, Trash2 } from 'lucide-react'
+import { ChevronDown, Gavel, Loader2, Pencil, Plus, RotateCcw, Tags, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import ConfirmDialog from '@/components/modals/ConfirmDialog'
 import { fineService } from '@/services/fine.service'
+import { breakQueueService } from '@/services/breakQueue.service'
 import { branchService } from '@/services/branch.service'
 import { formatCurrency, formatDate } from '@/lib/utils'
 import { isSuperRole, useCan } from '@/lib/permissions'
@@ -23,9 +24,11 @@ const errMsg = (err, fallback) => err?.response?.data?.error?.message || fallbac
 function FineDialog({ open, onOpenChange, fine, types, branches, defaultBranchId, lockBranch }) {
   const queryClient = useQueryClient()
   const [form, setForm] = useState({})
+  const [picked, setPicked] = useState({}) // fines inside the type being given: { [item id]: amount }
 
   useEffect(() => {
     if (!open) return
+    setPicked({})
     setForm(fine
       ? { fine_type_id: fine.fine_type_id, branch_id: fine.branch_id || defaultBranchId, employee_id: fine.employee_id, amount: String(fine.amount), fine_date: fine.fine_date, notes: fine.notes || '' }
       : { fine_type_id: '', branch_id: defaultBranchId, employee_id: '', amount: '', fine_date: istTodayStr(), notes: '' })
@@ -58,7 +61,18 @@ function FineDialog({ open, onOpenChange, fine, types, branches, defaultBranchId
     onError: (err) => toast.error(errMsg(err, 'Could not save the fine')),
   })
 
+  // A new fine of a type that holds several: tick the ones to give. An existing fine is edited on its own.
+  const items = fine ? [] : types.find((t) => t.id === form.fine_type_id)?.items || []
+  const lines = items.filter((i) => i.id in picked).map((i) => ({ name: i.name, amount: Number(picked[i.id]) }))
+  const toggleItem = (item) => setPicked((p) => {
+    const next = { ...p }
+    if (item.id in next) delete next[item.id]
+    else next[item.id] = item.amount != null ? String(item.amount) : ''
+    return next
+  })
+
   const pickType = (id) => {
+    setPicked({})
     const t = types.find((x) => x.id === id)
     // The type's usual amount fills the box when it is empty or still holds the previous type's amount.
     setForm((f) => {
@@ -73,9 +87,10 @@ function FineDialog({ open, onOpenChange, fine, types, branches, defaultBranchId
     if (!form.fine_type_id) return toast.error('Choose a fine type')
     if (!form.employee_id) return toast.error('Choose who is fined')
     const amount = Number(form.amount)
-    if (!(amount > 0)) return toast.error('Enter an amount more than 0')
+    if (items.length && !lines.length) return toast.error('Tick at least one fine')
+    if (items.length ? lines.some((l) => !(l.amount > 0)) : !(amount > 0)) return toast.error('Enter an amount more than 0')
     if (!form.fine_date) return toast.error('Choose the date')
-    save.mutate({ fine_type_id: form.fine_type_id, branch_id: form.branch_id || undefined, employee_id: form.employee_id, amount, fine_date: form.fine_date, notes: form.notes || null })
+    save.mutate({ fine_type_id: form.fine_type_id, branch_id: form.branch_id || undefined, employee_id: form.employee_id, ...(items.length ? { items: lines } : { amount }), fine_date: form.fine_date, notes: form.notes || null })
   }
 
   return (
@@ -111,11 +126,30 @@ function FineDialog({ open, onOpenChange, fine, types, branches, defaultBranchId
               <SearchableSelect options={employeeOptions} value={form.employee_id} onChange={(v) => setForm((f) => ({ ...f, employee_id: v }))} placeholder="Select staff member" />
             )}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          {items.length > 0 && (
             <div className="space-y-2">
-              <Label htmlFor="fine-amount">Amount to cut (₹)</Label>
-              <Input id="fine-amount" type="number" inputMode="decimal" min="0" step="0.01" value={form.amount ?? ''} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
+              <Label>Fines to give</Label>
+              <div className="divide-y rounded-md border">
+                {items.map((item) => (
+                  <div key={item.id} className="flex items-center gap-2 px-3 py-2">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
+                      <input type="checkbox" checked={item.id in picked} onChange={() => toggleItem(item)} />
+                      <span>{item.name}</span>
+                    </label>
+                    <Input type="number" inputMode="decimal" min="0" step="0.01" aria-label={`Amount for ${item.name}`} className="h-8 w-28" placeholder="₹" disabled={!(item.id in picked)} value={picked[item.id] ?? item.amount ?? ''} onChange={(e) => setPicked((p) => ({ ...p, [item.id]: e.target.value }))} />
+                  </div>
+                ))}
+              </div>
+              {lines.length > 0 && <p className="text-right text-sm font-semibold">Total {formatCurrency(lines.reduce((n, l) => n + (l.amount || 0), 0))}</p>}
             </div>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            {items.length === 0 && (
+              <div className="space-y-2">
+                <Label htmlFor="fine-amount">Amount to cut (₹)</Label>
+                <Input id="fine-amount" type="number" inputMode="decimal" min="0" step="0.01" value={form.amount ?? ''} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="fine-date">Date</Label>
               <Input id="fine-date" type="date" max={istTodayStr()} value={form.fine_date || ''} onChange={(e) => setForm((f) => ({ ...f, fine_date: e.target.value }))} />
@@ -142,16 +176,31 @@ function FineDialog({ open, onOpenChange, fine, types, branches, defaultBranchId
 /** Add or edit a fine type (Violence, Shoes, Cleaning…) with its usual amount. */
 function FineTypeDialog({ open, onOpenChange, type }) {
   const queryClient = useQueryClient()
-  const [form, setForm] = useState({ name: '', default_amount: '', description: '' })
+  const [form, setForm] = useState({ name: '', default_amount: '', description: '', is_queue: false, branch_ids: [], items: [] })
+  const [reasonAmounts, setReasonAmounts] = useState({}) // queue type: { [reason id]: amount }
   useEffect(() => {
-    if (open) setForm({ name: type?.name || '', default_amount: type?.default_amount != null ? String(type.default_amount) : '', description: type?.description || '' })
+    if (!open) return
+    setForm({
+      name: type?.name || '', default_amount: type?.default_amount != null ? String(type.default_amount) : '', description: type?.description || '',
+      is_queue: !!type?.is_queue,
+      branch_ids: type?.branch_ids || [],
+      items: type?.is_queue ? [] : (type?.items || []).map((i) => ({ name: i.name, amount: i.amount != null ? String(i.amount) : '' })),
+    })
+    setReasonAmounts(Object.fromEntries((type?.items || []).filter((i) => i.queue_reason_id && i.amount != null).map((i) => [i.queue_reason_id, String(i.amount)])))
   }, [open, type])
+  const { data: reasonsData } = useQuery({ queryKey: ['override-reasons'], queryFn: () => breakQueueService.getReasons(), enabled: open && form.is_queue })
+  const reasons = reasonsData?.data || []
+  const { data: branchesData } = useQuery({ queryKey: ['branches-active'], queryFn: () => branchService.getBranches({ is_active: 'true' }), enabled: open && form.is_queue })
+  const branches = (branchesData?.data || []).filter((b) => b.is_salon !== false)
+  const toggleBranch = (id) => setForm((f) => ({ ...f, branch_ids: f.branch_ids.includes(id) ? f.branch_ids.filter((x) => x !== id) : [...f.branch_ids, id] }))
+  const setItem = (index, change) => setForm((f) => ({ ...f, items: f.items.map((it, i) => (i === index ? { ...it, ...change } : it)) }))
 
   const save = useMutation({
     mutationFn: (body) => (type ? fineService.updateFineType(type.id, body) : fineService.createFineType(body)),
     onSuccess: () => {
       toast.success(type ? 'Fine type updated' : 'Fine type added')
       queryClient.invalidateQueries({ queryKey: ['fine-types'] })
+      queryClient.invalidateQueries({ queryKey: ['override-reasons'] })
       onOpenChange(false)
     },
     onError: (err) => toast.error(errMsg(err, 'Could not save the fine type')),
@@ -162,12 +211,18 @@ function FineTypeDialog({ open, onOpenChange, type }) {
     if (!form.name.trim()) return toast.error('Enter a name')
     const amt = form.default_amount === '' ? null : Number(form.default_amount)
     if (amt !== null && !(amt > 0)) return toast.error('Usual amount must be more than 0, or left empty')
-    save.mutate({ name: form.name.trim(), default_amount: amt, description: form.description || null })
+    if (form.is_queue && !reasonsData) return toast.error('The reasons are still loading')
+    const items = form.is_queue
+      ? reasons.map((r) => ({ name: r.name, amount: reasonAmounts[r.id] || null, queue_reason_id: r.id }))
+      : form.items.filter((i) => i.name.trim() || i.amount).map((i) => ({ name: i.name.trim(), amount: i.amount || null }))
+    if (items.some((i) => !i.name)) return toast.error('Every fine inside the type needs a name')
+    if (items.some((i) => i.amount !== null && !(Number(i.amount) > 0))) return toast.error('Amounts must be more than 0, or left empty')
+    save.mutate({ name: form.name.trim(), default_amount: amt, description: form.description || null, is_queue: form.is_queue, branch_ids: form.is_queue ? form.branch_ids : [], items })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{type ? 'Edit fine type' : 'Add fine type'}</DialogTitle>
         </DialogHeader>
@@ -184,6 +239,49 @@ function FineTypeDialog({ open, onOpenChange, type }) {
             <Label htmlFor="ft-desc">Rule (optional)</Label>
             <Input id="ft-desc" maxLength={300} value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} placeholder="e.g. No outside shoes on the salon floor" />
           </div>
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={form.is_queue} onChange={(e) => setForm((f) => ({ ...f, is_queue: e.target.checked }))} />
+            <span>Queue fine<span className="block text-xs text-muted-foreground">Added automatically from the reason chosen when someone is removed or skipped in the queue. One type per branch.</span></span>
+          </label>
+          {form.is_queue && (
+            <div className="space-y-2">
+              <Label>Branches (none ticked means all branches)</Label>
+              <div className="space-y-1 rounded-md border px-3 py-2">
+                {branches.map((b) => (
+                  <label key={b.branch_id} className="flex cursor-pointer items-center gap-2 text-sm">
+                    <input type="checkbox" checked={form.branch_ids.includes(b.branch_id)} onChange={() => toggleBranch(b.branch_id)} />
+                    {b.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+          {form.is_queue ? (
+            <div className="space-y-2">
+              <Label>Fine for each reason (leave empty for no fine)</Label>
+              <div className="divide-y rounded-md border">
+                {reasons.map((r) => (
+                  <div key={r.id} className="flex items-center gap-2 px-3 py-2">
+                    <span className="min-w-0 flex-1 text-sm">{r.name}</span>
+                    <Input type="number" inputMode="decimal" min="0" step="0.01" aria-label={`Fine for ${r.name}`} className="h-8 w-28" placeholder="No fine" value={reasonAmounts[r.id] ?? ''} onChange={(e) => setReasonAmounts((a) => ({ ...a, [r.id]: e.target.value }))} />
+                  </div>
+                ))}
+                {reasonsData && reasons.length === 0 && <p className="px-3 py-2 text-sm text-amber-700">No reasons are set up in Settings → Queue &amp; Breaks.</p>}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <Label>Fines inside this type (optional)</Label>
+              {form.items.map((item, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <Input aria-label="Fine name" maxLength={150} className="flex-1" placeholder="Name" value={item.name} onChange={(e) => setItem(i, { name: e.target.value })} />
+                  <Input aria-label="Fine amount" type="number" inputMode="decimal" min="0" step="0.01" className="w-28" placeholder="₹" value={item.amount} onChange={(e) => setItem(i, { amount: e.target.value })} />
+                  <Button type="button" size="sm" variant="ghost" aria-label="Remove this fine" onClick={() => setForm((f) => ({ ...f, items: f.items.filter((_, n) => n !== i) }))}><Trash2 className="h-4 w-4" /></Button>
+                </div>
+              ))}
+              <Button type="button" size="sm" variant="outline" onClick={() => setForm((f) => ({ ...f, items: [...f.items, { name: '', amount: '' }] }))}><Plus className="mr-1 h-3.5 w-3.5" />Add a fine</Button>
+            </div>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={save.isPending}>
@@ -198,6 +296,9 @@ function FineTypeDialog({ open, onOpenChange, type }) {
 }
 
 function FineTypesTab({ types, isLoading, canEdit }) {
+  const [openBranches, setOpenBranches] = useState(null) // the queue type whose branch list is open
+  const { data: branchesData } = useQuery({ queryKey: ['branches-active'], queryFn: () => branchService.getBranches({ is_active: 'true' }) })
+  const branchName = (id) => branchesData?.data?.find((b) => b.branch_id === id)?.name || 'Branch'
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(null)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -243,6 +344,25 @@ function FineTypesTab({ types, isLoading, canEdit }) {
                     <td className="py-2.5 pr-3 font-medium">
                       {t.name}
                       {!t.is_active && <Badge variant="secondary" className="ml-2">Hidden</Badge>}
+                      {t.is_queue && <Badge className="ml-2">Queue</Badge>}
+                      {t.is_queue && (
+                        <div className="mt-0.5">
+                          <button type="button" aria-expanded={openBranches === t.id} onClick={() => setOpenBranches(openBranches === t.id ? null : t.id)} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                            Branches
+                            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${openBranches === t.id ? 'rotate-180' : ''}`} />
+                          </button>
+                          {openBranches === t.id && (
+                            <ul className="mt-1 text-xs font-normal text-muted-foreground">
+                              {(t.branch_ids?.length ? t.branch_ids.map(branchName) : (branchesData?.data || []).filter((b) => b.is_salon !== false).map((b) => b.name)).map((n) => <li key={n}>{n}</li>)}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+                      {t.items?.length > 0 && (
+                        <div className="mt-0.5 text-xs font-normal text-muted-foreground">
+                          {t.items.map((i) => `${i.name}${i.amount != null ? ` ${formatCurrency(i.amount)}` : ''}`).join(' · ')}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 pr-3 text-muted-foreground">{t.description || '—'}</td>
                     <td className="py-2.5 pr-3 text-right tabular-nums">{t.default_amount != null ? formatCurrency(t.default_amount) : '—'}</td>
@@ -384,7 +504,7 @@ function FinesTab({ types, canManage }) {
                   <tr key={f.id} className="border-b last:border-0">
                     <td className="whitespace-nowrap py-2.5 pr-3">{formatDate(f.fine_date)}</td>
                     <td className="py-2.5 pr-3 font-medium">{f.employee_name}</td>
-                    <td className="py-2.5 pr-3"><Badge variant="secondary">{f.fine_type_name}</Badge></td>
+                    <td className="py-2.5 pr-3"><Badge variant="secondary">{f.fine_type_name}</Badge>{f.item_name && <div className="mt-0.5 text-xs text-muted-foreground">{f.item_name}</div>}</td>
                     <td className="py-2.5 pr-3 text-right font-semibold tabular-nums text-rose-600">{formatCurrency(f.amount)}</td>
                     {allBranches && <td className="py-2.5 pr-3 text-muted-foreground">{f.branch_name || '—'}</td>}
                     <td className="max-w-[16rem] truncate py-2.5 pr-3 text-muted-foreground" title={f.notes || ''}>{f.notes || '—'}</td>
