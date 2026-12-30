@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { useSessionState } from '@/hooks/useSessionState'
+import LeaveApprovals from '@/components/attendance/LeaveApprovals'
 import { useSelector } from 'react-redux'
 import { toast } from 'sonner'
 import {
@@ -578,6 +579,7 @@ export default function AttendancePage() {
 
   return (
     <div className="space-y-6">
+      <LeaveApprovals />
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

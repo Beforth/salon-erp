@@ -16,5 +16,9 @@ export const settingsService = {
   updateBranchFeature: (branchId, featureId, isEnabled) =>
     api.put(`/settings/branch/${branchId}/features/${featureId}`, { is_enabled: isEnabled }),
 
+  getEmployeeScreen: () => api.get('/settings/employee-screen'),
+
+  updateEmployeeScreen: (data) => api.put('/settings/employee-screen', data),
+
   getSetupStatus: () => api.get('/settings/setup-status'),
 }

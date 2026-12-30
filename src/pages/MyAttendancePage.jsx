@@ -9,6 +9,9 @@ import { useGeolocation } from '@/hooks/useGeolocation'
 import { getPunchGate } from '@/lib/geofence'
 import SelfieCapture from '@/components/attendance/SelfieCapture'
 import DayVerdict from '@/components/attendance/DayVerdict'
+import RecentAttendance from '@/components/employee/RecentAttendance'
+import MonthSummary from '@/components/employee/MonthSummary'
+import { useHiddenForEmployee } from '@/hooks/useEmployeeScreen'
 import { formatDeduction, summarizeMonth } from '@/lib/attendanceDay'
 import { formatWorkedHours } from '@/lib/utils'
 
@@ -68,6 +71,7 @@ function shiftMonth(month, offset) {
 export default function MyAttendancePage() {
   const queryClient = useQueryClient()
   const user = useSelector((state) => state.auth.user)
+  const hideMonth = useHiddenForEmployee('show_month_summary')
   const geo = useGeolocation()
   const [selfieOpen, setSelfieOpen] = useState(false)
   const [installEvent, setInstallEvent] = useState(null)
@@ -86,6 +90,7 @@ export default function MyAttendancePage() {
   const { data: monthlyData, isLoading: isLoadingMonth } = useQuery({
     queryKey: ['attendance-monthly-self', selectedMonth],
     queryFn: () => attendanceService.getMyMonthlyAttendance({ month: selectedMonth }),
+    enabled: user?.role !== 'employee',
     staleTime: 5 * 60_000,
   })
   const monthAttendance = monthlyData?.data?.attendance || []
@@ -228,7 +233,8 @@ export default function MyAttendancePage() {
       {/* Main Grid: Left = Today's Punch Card, Right = Monthly Calendar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Today's Shift & Punch Actions */}
-        <div className="lg:col-span-5 space-y-5">
+        <div className={`lg:col-span-5 space-y-5 ${user?.role === 'employee' && hideMonth && !showInstall ? 'hidden' : ''}`}>
+          {user?.role === 'employee' && <MonthSummary />}
           {/* Today Card — employees punch from Home, so it only shows for other roles */}
           {user?.role !== 'employee' && (
           <div className="glass-card rounded-3xl p-6 space-y-5">
@@ -306,6 +312,7 @@ export default function MyAttendancePage() {
           )}
 
           {/* Month Overview Mini-Card */}
+          {user?.role !== 'employee' && (
           <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-white/60">
               <div className="flex items-center gap-2">
@@ -380,6 +387,7 @@ export default function MyAttendancePage() {
               </span>
             </div>
           </div>
+          )}
 
           {/* Install prompt if available */}
           {showInstall && (
@@ -397,6 +405,9 @@ export default function MyAttendancePage() {
         </div>
 
         {/* Right Column: Interactive Monthly Attendance Calendar */}
+        {user?.role === 'employee' ? (
+          <RecentAttendance className={hideMonth && !showInstall ? 'lg:col-span-12' : 'lg:col-span-7'} />
+        ) : (
         <div className="lg:col-span-7 space-y-5">
           <div className="glass-card rounded-3xl p-5 sm:p-6 space-y-3.5">
             {/* Header & Month Navigator */}
@@ -575,6 +586,7 @@ export default function MyAttendancePage() {
             </div>
           </div>
         </div>
+        )}
       </div>
 
       <SelfieCapture
