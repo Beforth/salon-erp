@@ -42,6 +42,7 @@ import {
   MapPin,
   Briefcase,
   History,
+  Smartphone,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import IncentiveConfigModal from '@/components/modals/IncentiveConfigModal'
@@ -52,6 +53,8 @@ import GeofencePanel from '@/components/settings/GeofencePanel'
 import { SelectField } from '@/components/ui/select-field'
 import { confirmAction } from '@/lib/dialogs'
 import RolesPanel from '@/components/settings/RolesPanel'
+import EmployeeScreenPanel from '@/components/settings/EmployeeScreenPanel'
+import NoticesPanel from '@/components/settings/NoticesPanel'
 import EmployeeTypesPanel from '@/components/settings/EmployeeTypesPanel'
 import QueueBreakRecordsPanel from '@/components/settings/QueueBreakRecordsPanel'
 import { useUrlState } from '@/hooks/useUrlState'
@@ -397,7 +400,7 @@ function SettingsPage() {
           <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
           <p className="text-gray-500">Manage your salon configuration</p>
         </div>
-        {!['roles', 'queue-records', 'incentives'].includes(activeTab) && !(activeTab === 'employees' && employeesView === 'types') && (
+        {!['roles', 'queue-records', 'incentives', 'employee-screen'].includes(activeTab) && !(activeTab === 'employees' && employeesView === 'types') && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
@@ -455,6 +458,12 @@ function SettingsPage() {
             <Users className="h-4 w-4" />
             <span className="hidden sm:inline">Employees</span>
           </TabsTrigger>
+          {canManage && (
+            <TabsTrigger value="employee-screen" className="flex items-center gap-2">
+              <Smartphone className="h-4 w-4" />
+              <span className="hidden sm:inline">Employee Screen</span>
+            </TabsTrigger>
+          )}
           <TabsTrigger value="incentives" className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4" />
             <span className="hidden sm:inline">Incentives</span>
@@ -480,6 +489,15 @@ function SettingsPage() {
         {isOwner && (
           <TabsContent value="roles">
             <RolesPanel />
+          </TabsContent>
+        )}
+
+        {canManage && (
+          <TabsContent value="employee-screen">
+            <div className="space-y-4">
+              <EmployeeScreenPanel />
+              <NoticesPanel />
+            </div>
           </TabsContent>
         )}
 

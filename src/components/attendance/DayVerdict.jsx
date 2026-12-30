@@ -1,6 +1,8 @@
+import { useSelector } from 'react-redux'
 import { AlertTriangle, CheckCircle2, Info, XCircle } from 'lucide-react'
-import { describeDay } from '@/lib/attendanceDay'
+import { describeDay, formatShiftTime } from '@/lib/attendanceDay'
 import { cn } from '@/lib/utils'
+import { useHiddenForEmployee } from '@/hooks/useEmployeeScreen'
 
 const TONES = {
   ok: { box: 'bg-success/10 border-success/20', icon: CheckCircle2, color: 'text-success' },
@@ -10,9 +12,13 @@ const TONES = {
 }
 
 /** Shift + late + penalty verdict for one attendance record (or today's `today` block). */
-export default function DayVerdict({ record, className }) {
-  const verdict = describeDay(record)
+export default function DayVerdict({ record, className, showShift = true }) {
+  const hideShiftEnd = useSelector((state) => state.auth.user?.role === 'employee')
+  const hideShift = useHiddenForEmployee('show_shift_time')
+  const verdict = describeDay(record, { hideShiftEnd })
   if (!verdict) return null
+  // Before check-in the title is the shift time itself.
+  if (hideShift && record.shift && !record.check_in) return null
   const tone = TONES[verdict.tone]
   const Icon = tone.icon
   return (
@@ -21,9 +27,9 @@ export default function DayVerdict({ record, className }) {
       <div className="min-w-0 text-sm">
         <p className="font-semibold text-foreground">{verdict.title}</p>
         <p className="text-xs text-muted-foreground">{verdict.detail}</p>
-        {record.shift && (
+        {showShift && record.shift && !hideShift && (
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Shift: {record.shift.name} · {record.shift.start_time}–{record.shift.end_time}
+            Shift: {record.shift.name} · {formatShiftTime(record.shift, hideShiftEnd)}
           </p>
         )}
       </div>
