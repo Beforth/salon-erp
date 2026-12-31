@@ -16,14 +16,22 @@ function placeText({ state, position }) {
   return 'You get your place again when you are free.'
 }
 
+const STATUS = {
+  waiting: ['Free', 'bg-emerald-100 text-emerald-800'],
+  busy: ['Busy', 'bg-amber-100 text-amber-800'],
+  on_break: ['On break', 'bg-sky-100 text-sky-800'],
+  not_in_queue: ['Not punched in', 'bg-gray-100 text-gray-700'],
+}
+
 /** The employee's own place and the work given to them right now. */
 export default function AssignedWork() {
   const { data } = useQuery({ queryKey: ['my-assigned-work'], queryFn: myScreenService.getAssignedWork, refetchInterval: 30_000 })
   const mine = data?.data
   if (!mine) return null
   const { work } = mine
+  const [status, tone] = STATUS[mine.state] || [String(mine.state || '').replace(/_/g, ' '), 'bg-gray-100 text-gray-700']
   return (
-    <SectionCard icon={ClipboardList} title="Work assigned to me" subtitle="Right now">
+    <SectionCard icon={ClipboardList} title="Work assigned to me" subtitle="Right now" aside={<span className={`rounded-full px-3 py-1 text-xs font-bold ${tone}`}>{status}</span>}>
       <p className="mb-3 rounded-xl bg-accent px-3 py-2.5 text-sm font-semibold text-foreground">{placeText(mine)}</p>
       {!work.length ? (
         <p className="py-2 text-sm text-muted-foreground">No work assigned right now.</p>

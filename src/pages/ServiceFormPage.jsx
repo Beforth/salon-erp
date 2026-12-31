@@ -30,6 +30,7 @@ const initialFormData = {
 function serviceToFormData(service) {
   return {
     service_name: service.service_name || '',
+    code: service.code?.toString() ?? '',
     category_id: service.category?.category_id || '',
     price: service.price?.toString() ?? '',
     duration_minutes: service.duration_minutes?.toString() ?? '',
@@ -195,6 +196,7 @@ export default function ServiceFormPage() {
 
     const data = {
       service_name: formData.service_name,
+      ...(isEdit && formData.code ? { code: parseInt(formData.code, 10) } : {}),
       category_id: formData.category_id || null,
       price: parseFloat(formData.price),
       duration_minutes: formData.duration_minutes ? parseInt(formData.duration_minutes, 10) : null,
@@ -268,6 +270,12 @@ export default function ServiceFormPage() {
               />
             </div>
 
+            {isEdit && (
+              <div className="space-y-2">
+                <Label htmlFor="service_code">Code (typed at billing)</Label>
+                <Input id="service_code" type="number" min="1" step="1" value={formData.code ?? ''} onChange={(e) => handleChange('code', e.target.value)} />
+              </div>
+            )}
             <div className="space-y-2">
               <Label>Category</Label>
               <SearchableSelect

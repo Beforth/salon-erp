@@ -17,6 +17,7 @@ import {
   Coffee,
   Leaf,
   ChevronRight,
+  Plus,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { attendanceService } from '@/services/attendance.service'
@@ -34,6 +35,11 @@ import AssignedWork from '@/components/employee/AssignedWork'
 import LeaveCard from '@/components/employee/LeaveCard'
 import UpcomingShifts from '@/components/employee/UpcomingShifts'
 import Deductions from '@/components/employee/Deductions'
+import AdvanceCard from '@/components/employee/AdvanceCard'
+import Payslips from '@/components/employee/Payslips'
+import ReviewsCard from '@/components/employee/ReviewsCard'
+import MyAssets from '@/components/employee/MyAssets'
+import CreateTokenModal from '@/components/modals/CreateTokenModal'
 import StarTarget from '@/components/employee/StarTarget'
 import { myScreenService } from '@/services/myScreen.service'
 import { useCan } from '@/lib/permissions'
@@ -404,7 +410,10 @@ function QuickNavCard() {
 
 // ─── Main Dashboard ───────────────────────────────────────────────────────────
 
-function EmployeeDashboard() {
+const TITLES = { work: 'My work', target: 'Target & reviews', money: 'Advance & payslip', leave: 'Leave & shifts', assets: 'My assets' }
+
+// One component, one page per sidebar entry (`section`).
+function EmployeeDashboard({ section = 'home' }) {
   const { user } = useSelector((state) => state.auth)
   const location = useLocation()
   const navigate = useNavigate()
@@ -424,6 +433,7 @@ function EmployeeDashboard() {
   const greeting = getGreeting()
   const dailyQuote = QUOTES[new Date().getDay()]
   const firstName = user?.fullName?.split(' ')[0] || 'Employee'
+  const [tokenOpen, setTokenOpen] = useState(false)
 
   useEffect(() => {
     if (user && user.role !== 'employee') {
@@ -446,7 +456,7 @@ function EmployeeDashboard() {
 
   return (
     <div className="w-full space-y-4 sm:space-y-5">
-      {/* Greeting banner */}
+      {section !== 'home' ? <h1 className="text-2xl font-bold text-foreground">{TITLES[section]}</h1> : (
       <section
         id="attendance-punch"
         className="relative flex items-center justify-between gap-4 overflow-hidden rounded-xl border bg-gradient-to-br from-accent via-background to-accent/40 p-4 sm:p-6"
@@ -472,37 +482,67 @@ function EmployeeDashboard() {
           <span className="mt-2 block h-0.5 w-10 rounded-full bg-primary" />
         </div>
       </section>
+      )}
 
-      <Notices notices={notices} />
+      {section === 'home' && (
+        <>
+          <Button className="w-full sm:w-auto" onClick={() => setTokenOpen(true)}><Plus className="mr-2 h-4 w-4" />New token for me</Button>
+          <Notices notices={notices} />
+          <PunchPanel config={config} isLoadingConfig={isLoadingConfig} />
+          {screen?.show_queue && <AssignedWork />}
+          <QuickNavCard />
+        </>
+      )}
 
-      <PunchPanel config={config} isLoadingConfig={isLoadingConfig} />
+      {section === 'work' && (
+        <>
+          {(showHistory || showWork) && (
+            <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+              <RecentAttendance className={showWork ? '' : 'lg:col-span-2'} />
+              <RecentWork className={showHistory ? '' : 'lg:col-span-2'} />
+            </div>
+          )}
+          {(week || month) && (
+            <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+              {week && <HoursThisWeekCard week={week} className={month ? '' : 'lg:col-span-2'} />}
+              {month && <ThisMonthCard month={month} className={week ? '' : 'lg:col-span-2'} />}
+            </div>
+          )}
+        </>
+      )}
 
-      {screen?.show_queue && <AssignedWork />}
-
-      {(showHistory || showWork) && (
-        <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
-          <RecentAttendance className={showWork ? '' : 'lg:col-span-2'} />
-          <RecentWork className={showHistory ? '' : 'lg:col-span-2'} />
+      {section === 'target' && (
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2">
+          <StarTarget target={target} />
+          <ReviewsCard />
         </div>
       )}
 
-      {(week || month) && (
-        <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
-          {week && <HoursThisWeekCard week={week} className={month ? '' : 'lg:col-span-2'} />}
-          {month && <ThisMonthCard month={month} className={week ? '' : 'lg:col-span-2'} />}
+      {section === 'money' && (
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2">
+          <AdvanceCard />
+          <div className="space-y-4 sm:space-y-5">
+            <Payslips />
+            <Deductions fines={fines} />
+          </div>
         </div>
       )}
 
-      {(leave || shifts || fines || target) && (
-        <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+      {section === 'assets' && (
+        <div className="max-w-2xl">
+          <MyAssets />
+        </div>
+      )}
+
+      {section === 'leave' && (
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2">
           <LeaveCard leave={leave} />
           <UpcomingShifts shifts={shifts} />
-          <Deductions fines={fines} />
-          <StarTarget target={target} />
+          {summaryData && !leave && !shifts && <p className="text-sm text-muted-foreground">Nothing to show here.</p>}
         </div>
       )}
 
-      <QuickNavCard />
+      <CreateTokenModal selfOnly open={tokenOpen} onOpenChange={setTokenOpen} />
     </div>
   )
 }

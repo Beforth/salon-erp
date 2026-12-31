@@ -12,6 +12,10 @@ import { upiAccountService } from '@/services/upiAccount.service'
 import { attendanceService } from '@/services/attendance.service'
 import { rotationQueueService } from '@/services/rotationQueue.service'
 import QueueOverrideDialog from '@/components/modals/QueueOverrideDialog'
+import BulkServicesDialog from '@/components/billing/BulkServicesDialog'
+import { NumberField, StaffRows, addPopupCls, fieldGridCls } from '@/components/billing/ItemFields'
+import { isCodeEntry, servicesForCodes } from '@/lib/serviceCodes'
+import { useDeleteToRemove } from '@/hooks/useDeleteToRemove'
 import { tokenService } from '@/services/token.service'
 import { parseTokenQrPayload } from '@/lib/tokenQr'
 import TokenFamily from '@/components/tokens/TokenFamily'
@@ -402,6 +406,7 @@ function BillCreatePage() {
     if (selectedCategory === 'services') {
       return services.map((s) => ({
         id: s.service_id,
+        code: s.code,
         name: s.service_name,
         price: s.price,
         tax_rate: s.tax_rate ?? 0,
@@ -450,11 +455,14 @@ function BillCreatePage() {
   const filteredItemOptions = useMemo(() => {
     const q = (itemSearch || '').trim()
     if (!q) return itemOptions
+    if (selectedCategory === 'services' && isCodeEntry(q)) {
+      return servicesForCodes(q, itemOptions).found.filter((o, i, all) => all.indexOf(o) === i)
+    }
     const nameKey = 'name'
     return itemOptions
       .filter((o) => fuzzyMatch(o[nameKey] || '', q))
       .sort((a, b) => fuzzyScore(b[nameKey] || '', q) - fuzzyScore(a[nameKey] || '', q))
-  }, [itemOptions, itemSearch])
+  }, [itemOptions, itemSearch, selectedCategory])
 
   // Selected item details
   const selectedItem = useMemo(() => {
@@ -1762,6 +1770,15 @@ function BillCreatePage() {
   const hasLines = cartItems.length > 0 || keptPackageLines.length > 0
   const customerInputRef = useRef(null)
   const catalogSearchRef = useRef(null)
+  useDeleteToRemove({
+    enabled: true,
+    searchRef: catalogSearchRef,
+    items: cartItems,
+    codeOf: (item) => (item.item_type === 'service' ? services.find((s) => s.service_id === item.service_id)?.code : undefined),
+    onRemove: handleRemoveItem,
+    blocked: () => !!document.querySelector('[role="dialog"], [role="alertdialog"]'), // a pop-up has the keyboard
+  })
+
   const [custIdx, setCustIdx] = useState(0)
   useEffect(() => setCustIdx(0), [customers])
   const handleCustomerKeyDown = (e) => {
@@ -1797,9 +1814,26 @@ function BillCreatePage() {
   const cartCountFor = (id) =>
     cartItems.filter((i) => (i.service_id || i.package_id || i.product_id) === id).reduce((n, i) => n + (i.quantity || 1), 0)
 
-  const pickCatalogItem = (id) => {
-    handleItemSelect(id)
+  // The code shown beside a service on the bill, however it was added.
+  const codeTag = (serviceId) => {
+    const code = services.find((s) => s.service_id === serviceId)?.code
+    return code == null ? null : <span className="mr-1 shrink-0 rounded bg-secondary px-1 font-mono text-xs font-semibold text-foreground">{code}</span>
+  }
+
+  // Services, typed by code or clicked, are filled in on the side panel.
+  const [bulkServices, setBulkServices] = useState(null)
+  const addByCodes = (text) => {
+    const { found, unknown } = servicesForCodes(text, services)
+    if (unknown.length) return toast.error(`No service with code ${unknown.join(', ')}`)
     setItemSearch('')
+    setBulkServices(found)
+  }
+
+  const pickCatalogItem = (id) => {
+    setItemSearch('')
+    const service = selectedCategory === 'services' && services.find((s) => s.service_id === id)
+    if (service) return setBulkServices([service])
+    handleItemSelect(id)
     // On phones the details panel sits above the grid: bring it into view.
     setTimeout(() => detailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
@@ -2120,11 +2154,14 @@ function BillCreatePage() {
                   <Input
                     ref={catalogSearchRef}
                     type="text"
-                    placeholder={`Search ${selectedCategory}... ( / )  Enter picks the first match, ↓ moves into the list`}
+                    placeholder={selectedCategory === 'services' ? 'Code (1 2 3) or name ( / )  Enter adds, ↓ moves into the list' : `Search ${selectedCategory}... ( / )  Enter picks the first match, ↓ moves into the list`}
                     value={itemSearch}
                     onChange={(e) => setItemSearch(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && filteredCatalog[0]) {
+                      if (e.key === 'Enter' && selectedCategory === 'services' && isCodeEntry(itemSearch)) {
+                        e.preventDefault()
+                        addByCodes(itemSearch)
+                      } else if (e.key === 'Enter' && filteredCatalog[0]) {
                         e.preventDefault()
                         pickCatalogItem(filteredCatalog[0].id)
                       } else if (e.key === 'ArrowDown') {
@@ -2175,6 +2212,7 @@ function BillCreatePage() {
                         >
                           <span className="line-clamp-2 text-sm font-medium leading-snug">
                             {opt.description && selectedCategory === 'packages' ? <span className="text-primary">[{opt.description}] </span> : null}
+                            {opt.code != null && <span className="mr-1.5 rounded bg-secondary px-1 font-mono text-xs">{opt.code}</span>}
                             {opt.name}
                           </span>
                           <span className="mt-1.5 flex items-center justify-between text-xs">
@@ -2204,7 +2242,7 @@ function BillCreatePage() {
                 }}
               >
                 <DialogContent
-                  className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+                  className={addPopupCls}
                   onOpenAutoFocus={(e) => {
                     e.preventDefault()
                     const target = document.getElementById('bill-item-qty') || document.querySelector('[role=dialog] input')
@@ -2226,116 +2264,77 @@ function BillCreatePage() {
                 >
                   <DialogTitle className="sr-only">Add item to bill</DialogTitle>
                   {selectedItem && (
-                    <div ref={detailsRef} className="space-y-3">
-                  <div>
-                    <div className="font-semibold text-lg">{selectedItem.name}</div>
-                    {selectedCategory === 'services' && (
-                      <div className="text-sm text-gray-500 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        {selectedItem.category && <span>Category: {selectedItem.category}</span>}
-                        {selectedItem.duration != null && <span>Duration: {selectedItem.duration} min</span>}
-                        {(selectedItem.star_points ?? 0) > 0 && (
-                          <span className="inline-flex items-center gap-1 text-amber-600">
-                            <Star className="h-3.5 w-3.5 fill-amber-500" />
-                            {selectedItem.star_points} stars
-                          </span>
-                        )}
-                        {(selectedItem.skills?.length ?? 0) > 0 && (
-                          <span className="inline-flex flex-wrap gap-1">
-                            {selectedItem.skills.map((sk) => (
-                              <Badge key={sk.id} variant="outline" className="text-[10px] font-normal py-0">
-                                {sk.name}
-                              </Badge>
-                            ))}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {selectedCategory === 'products' && (
-                      <div className="text-sm text-gray-500">
-                        {selectedItem.brand && `Brand: ${selectedItem.brand} | `}
-                        Available at branch: {selectedItem.stock ?? 0}
-                      </div>
-                    )}
-                    {selectedCategory === 'packages' && (
-                      <div className="text-sm text-gray-500 space-y-1">
-                        {selectedItem.description && (
-                          <span className="text-primary font-medium">{selectedItem.description}</span>
-                        )}
-                        {selectedItem.service_groups?.length > 0 && (
-                          <p className="text-amber-700 font-medium">
-                            Choose one service per group below before adding to cart.
-                          </p>
-                        )}
-                        {(() => {
-                          const ind = selectedItem.individual_price || 0
-                          const current = parseFloat(itemPrice) || 0
-                          const savings = ind - current
-                          return savings > 0 ? (
-                            <span className="text-green-600 ml-2">
-                              Save {formatCurrency(savings)}
+                    <div ref={detailsRef} className="flex min-h-0 flex-col">
+                  <div className="border-b px-4 py-3 pr-12">
+                    <div className="flex items-center gap-2">
+                      {selectedItem.code != null && <span className="shrink-0 rounded bg-secondary px-1.5 font-mono text-xs font-semibold">{selectedItem.code}</span>}
+                      <span className="min-w-0 truncate font-semibold" title={selectedItem.name}>{selectedItem.name}</span>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                      {selectedCategory === 'services' && (
+                        <>
+                          {selectedItem.duration != null && <span>{selectedItem.duration} min</span>}
+                          {(selectedItem.star_points ?? 0) > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-amber-600">
+                              <Star className="h-3 w-3 fill-amber-500" />
+                              {selectedItem.star_points} stars
                             </span>
-                          ) : null
-                        })()}
-                      </div>
-                    )}
+                          )}
+                        </>
+                      )}
+                      {selectedCategory === 'products' && (
+                        <span>
+                          {selectedItem.brand && `${selectedItem.brand} · `}
+                          {selectedItem.stock ?? 0} in stock
+                        </span>
+                      )}
+                      {selectedCategory === 'packages' && (
+                        <>
+                          {selectedItem.description && <span className="font-medium text-primary">{selectedItem.description}</span>}
+                          {(selectedItem.individual_price || 0) > (parseFloat(itemPrice) || 0) && (
+                            <span className="text-green-600">Save {formatCurrency(selectedItem.individual_price - (parseFloat(itemPrice) || 0))}</span>
+                          )}
+                          {selectedItem.service_groups?.length > 0 && <span className="font-medium text-amber-700">Choose one service per group</span>}
+                        </>
+                      )}
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap gap-3">
-                    <div className="flex-1 min-w-[100px]">
-                      <Label className="mb-1 block text-sm">Price</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        value={itemPrice}
-                        onChange={(e) => setItemPrice(e.target.value)}
-                      />
-                    </div>
+                  <div className="min-h-0 space-y-3 overflow-y-auto px-4 py-3">
+                  <div className={selectedCategory === 'packages' ? 'grid grid-cols-3 gap-2' : fieldGridCls}>
+                    <NumberField label="Price" value={itemPrice} onChange={(e) => setItemPrice(e.target.value)} />
                     {selectedCategory !== 'packages' && (
-                      <div className="w-24">
-                        <Label className="mb-1 block text-sm">Qty</Label>
-                        <Input
-                          id="bill-item-qty"
-                          type="number"
-                          min="1"
-                          value={itemQuantity}
-                          onFocus={(e) => e.target.select()}
-                          onChange={(e) => setItemQuantity(parseInt(e.target.value) || 1)}
-                        />
-                      </div>
+                      <NumberField
+                        label="Qty"
+                        id="bill-item-qty"
+                        min="1"
+                        value={itemQuantity}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => setItemQuantity(parseInt(e.target.value) || 1)}
+                      />
                     )}
-                    <div className="w-24">
-                      <Label className="mb-1 block text-sm">Discount %</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.5"
-                        value={addDiscountPercent || ''}
-                        onChange={(e) => {
-                          setAddDiscountPercent(
-                            Math.min(100, Math.max(0, parseFloat(e.target.value) || 0))
-                          )
-                          setAddDiscountAmount('')
-                        }}
-                      />
-                    </div>
-                    <div className="w-24">
-                      <Label className="mb-1 block text-sm">Discount ₹</Label>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="1"
-                        placeholder="0"
-                        value={addDiscountAmount}
-                        onChange={(e) => {
-                          const v = e.target.value
-                          setAddDiscountAmount(v)
-                          if (parseFloat(v) > 0) setAddDiscountPercent(0)
-                        }}
-                      />
-                    </div>
+                    <NumberField
+                      label="Discount %"
+                      max="100"
+                      step="0.5"
+                      value={addDiscountPercent || ''}
+                      onChange={(e) => {
+                        setAddDiscountPercent(Math.min(100, Math.max(0, parseFloat(e.target.value) || 0)))
+                        setAddDiscountAmount('')
+                      }}
+                    />
+                    <NumberField
+                      label="Discount ₹"
+                      step="1"
+                      placeholder="0"
+                      value={addDiscountAmount}
+                      onChange={(e) => {
+                        const v = e.target.value
+                        setAddDiscountAmount(v)
+                        if (parseFloat(v) > 0) setAddDiscountPercent(0)
+                      }}
+                    />
                   </div>
-
 
                   {/* Same employee for all services (packages only) */}
                   {selectedCategory === 'packages' && (selectedItem.services?.length > 0 || selectedItem.service_groups?.length > 0) && (
@@ -2638,100 +2637,57 @@ function BillCreatePage() {
 
                   {/* Employee selector for single service/product — multiple employees allowed for any item */}
                   {selectedCategory !== 'packages' && (
-                    <div>
-                      {selectedCategory === 'services' && selectedItemId && (
-                        <p className="text-xs text-muted-foreground mb-2">
-                          Select an employee manually or leave blank to add without assignment
-                        </p>
-                      )}
-                      <Label className="mb-1 block text-sm flex items-center gap-2">
-                        Assign Employee(s) (optional)
-                        {selectedCategory === 'services' && (selectedItem?.star_points ?? 0) > 0 && (
-                          <span className="inline-flex items-center text-amber-600 text-xs font-normal">
-                            <Star className="h-3 w-3 fill-amber-500 mr-0.5" />
-                            {selectedItem.star_points} stars
-                          </span>
-                        )}
-                      </Label>
-                      <div className="space-y-2">
-                        {((componentEmployees[0] || []).length ? componentEmployees[0] : ['']).map((_, slotIdx) => (
-                          <div key={slotIdx} className="flex items-center gap-2">
-                            <span className="text-xs text-gray-500 w-20 shrink-0">
-                              Employee {slotIdx + 1}
-                            </span>
-                            <SearchableSelect
-                              className="flex-1 min-w-0"
-                              options={employees.filter((emp) => {
-                                const others = (componentEmployees[0] || []).filter((id, i) => i !== slotIdx && id).map(String)
-                                return !others.includes(String(emp.employee_id))
-                              }).map((emp) => ({ value: emp.employee_id, label: emp.full_name }))}
-                              value={((componentEmployees[0] || [])[slotIdx] || '').toString()}
-                              onChange={(val) => {
-                                // Anyone other than the next person in the queue needs a reason.
-                                if (val && selectedCategory === 'services' && queueSuggestion && val !== queueSuggestion.employee_id && !slotOverrides[val]) {
-                                  const emp = employees.find((e) => e.employee_id === val)
-                                  setPendingSlotPick({ slotIdx, employee_id: val, full_name: emp?.full_name || 'this employee' })
-                                  return
-                                }
-                                const current = [...(componentEmployees[0] || [])]
-                                while (current.length <= slotIdx) current.push('')
-                                current[slotIdx] = val || ''
-                                setComponentEmployees({ 0: current })
-                              }}
-                              placeholder="-- None --"
-                            />
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-9 w-9 shrink-0 text-red-500 hover:text-red-700 hover:bg-red-50"
-                              onClick={() => {
-                                const current = [...(componentEmployees[0] || [])]
-                                const next = current.filter((_, i) => i !== slotIdx)
-                                setComponentEmployees({ 0: next.length ? next : [''] })
-                              }}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        ))}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full"
-                          onClick={() => {
-                            setComponentEmployees({
-                              0: [...((componentEmployees[0] || []).length ? componentEmployees[0] : ['']), ''],
-                            })
-                          }}
-                        >
-                          <Plus className="h-4 w-4 mr-1" /> Add employee
-                        </Button>
-                      </div>
-                    </div>
+                    <StaffRows
+                      employees={employees}
+                      ids={(componentEmployees[0] || []).map((id) => (id || '').toString())}
+                      onPick={(slotIdx, val) => {
+                        // Anyone other than the next person in the queue needs a reason.
+                        if (val && selectedCategory === 'services' && queueSuggestion && val !== queueSuggestion.employee_id && !slotOverrides[val]) {
+                          const emp = employees.find((e) => e.employee_id === val)
+                          setPendingSlotPick({ slotIdx, employee_id: val, full_name: emp?.full_name || 'this employee' })
+                          return
+                        }
+                        const current = [...(componentEmployees[0] || [])]
+                        while (current.length <= slotIdx) current.push('')
+                        current[slotIdx] = val || ''
+                        setComponentEmployees({ 0: current })
+                      }}
+                      onAdd={() => setComponentEmployees({
+                        0: [...((componentEmployees[0] || []).length ? componentEmployees[0] : ['']), ''],
+                      })}
+                      onRemove={(slotIdx) => {
+                        const next = (componentEmployees[0] || []).filter((_, i) => i !== slotIdx)
+                        setComponentEmployees({ 0: next.length ? next : [''] })
+                      }}
+                    />
                   )}
+                  </div>
 
-
-                  <div className="flex items-center gap-2">
-                    {canQueuePick && (
-                      <Button type="button" variant="secondary" className="flex-1" onClick={runQueuePick}>
-                        <Users className="mr-2 h-4 w-4" />
-                        From queue
-                        <Kbd className="ml-2">Alt+Q</Kbd>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3">
+                    <p className="text-lg font-bold tabular-nums">
+                      {formatCurrency((() => {
+                        const gross = (parseFloat(itemPrice) || 0) * (selectedCategory === 'packages' ? 1 : itemQuantity)
+                        const flat = parseFloat(addDiscountAmount) || 0
+                        return gross - (flat > 0 ? Math.min(flat, gross) : Math.round((gross * addDiscountPercent) / 100))
+                      })())}
+                    </p>
+                    <div className="flex gap-2">
+                      {canQueuePick && (
+                        <Button type="button" variant="outline" title="Next from the queue; press again for another" onClick={runQueuePick}>
+                          <Users className="mr-1 h-4 w-4" />
+                          From queue
+                          <Kbd className="ml-2 hidden sm:inline-flex">Alt+Q</Kbd>
+                        </Button>
+                      )}
+                      <Button type="button" onClick={handleAddToCart}>
+                        <Plus className="mr-1 h-4 w-4" />
+                        Add to cart
+                        <Kbd className="ml-2 hidden sm:inline-flex border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">Enter</Kbd>
                       </Button>
-                    )}
-                    <Button type="button" className="flex-1" onClick={handleAddToCart}>
-                      <Plus className="mr-2 h-4 w-4" />
-                      Add to cart
-                      <Kbd className="ml-2 border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground">Enter</Kbd>
-                    </Button>
+                    </div>
                   </div>
                     </div>
                   )}
-                  <p className="text-xs text-muted-foreground">
-                    <Kbd>Alt+Q</Kbd> next from queue (press again for another) &nbsp; <Kbd>Enter</Kbd> add to cart &nbsp; <Kbd>Esc</Kbd> cancel
-                  </p>
                 </DialogContent>
               </Dialog>
             </CardContent>
@@ -2961,7 +2917,7 @@ function BillCreatePage() {
                                   >
                                     <div className="flex items-center gap-1 min-w-0">
                                       <span className="font-medium text-gray-700 truncate" title={svc.service_name}>
-                                        {svc.service_name}
+                                        {codeTag(svc.service_id)}{svc.service_name}
                                       </span>
                                       {(svc.star_points || 0) > 0 && (
                                         <span className="inline-flex items-center text-amber-600 font-normal shrink-0">
@@ -3020,6 +2976,7 @@ function BillCreatePage() {
                       >
                         <div className="flex items-start justify-between gap-1">
                           <div className="flex items-center gap-1 flex-wrap min-w-0 flex-1">
+                            {item.item_type === 'service' && codeTag(item.service_id)}
                             <span className="font-medium text-sm truncate">{item.item_name}</span>
                             {(item.star_points ?? 0) > 0 && (
                               <span className="inline-flex items-center text-amber-600 text-[10px] shrink-0">
@@ -3491,7 +3448,7 @@ function BillCreatePage() {
                           return (
                             <div key={svcIdx} className="p-2 bg-gray-50 rounded border space-y-2">
                               <div className="text-sm font-medium truncate flex items-center gap-1.5 flex-wrap">
-                                {svc.service_name}
+                                {codeTag(svc.service_id)}{svc.service_name}
                                 {(svc.star_points || 0) > 0 && (
                                   <span className="inline-flex items-center text-amber-600 text-xs font-normal shrink-0">
                                     <Star className="h-3 w-3 fill-amber-500" />
@@ -3792,6 +3749,18 @@ function BillCreatePage() {
         onCreated={(newCustomer) => {
           handleSelectCustomer(newCustomer)
         }}
+      />
+
+      <BulkServicesDialog
+        services={bulkServices}
+        employees={employees}
+        branchId={selectedBranch}
+        pickFromQueue={(serviceId, exclude) => pickFromRotationQueue({ serviceId, exclude })}
+        onClose={() => {
+          setBulkServices(null)
+          setTimeout(() => catalogSearchRef.current?.focus(), 0)
+        }}
+        onAdd={(lines) => setCartItems((prev) => [...prev, ...lines])}
       />
 
       <ConfirmDialog

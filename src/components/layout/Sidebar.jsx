@@ -46,6 +46,7 @@ import {
   LogOut,
   Settings,
   Gavel,
+  CalendarDays,
 } from 'lucide-react'
 
 // Items without `roles` are shown to whoever may open the page (see lib/permissions).
@@ -55,6 +56,11 @@ export const getNavItems = (user) => {
     { title: 'Dashboard', href: '/dashboard/manager',  icon: LayoutDashboard, roles: ['manager'] },
     { title: 'Dashboard', href: '/dashboard/cashier',  icon: LayoutDashboard, roles: ['cashier'] },
     { title: 'Dashboard', href: '/dashboard/employee', icon: LayoutDashboard, roles: ['employee'] },
+    { title: 'My Work',           href: '/my-work',   icon: Scissors,     roles: ['employee'] },
+    { title: 'Target & Reviews',  href: '/my-target', icon: Activity,     roles: ['employee'] },
+    { title: 'Advance & Payslip', href: '/my-money',  icon: IndianRupee,  roles: ['employee'] },
+    { title: 'Leave & Shifts',    href: '/my-leave',  icon: CalendarDays, roles: ['employee'] },
+    { title: 'My Assets',         href: '/my-assets', icon: Package,      roles: ['employee'] },
     { title: 'Customers',        href: '/customers',        icon: Users },
     { title: 'Billing',          href: '/bills',            icon: Receipt },
     { title: 'Employee Status',  href: '/employee-status',  icon: UserCheck },

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import AdvanceApprovals from '@/components/expenses/AdvanceApprovals'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSelector } from 'react-redux'
 import { expenseService } from '@/services/expense.service'
@@ -353,6 +354,8 @@ function ExpensesPage() {
   )
 
   return (
+    <>
+      <AdvanceApprovals />
     <DataList
       key="expenses"
       fit={fit}
@@ -437,6 +440,7 @@ function ExpensesPage() {
     >
       {modals}
     </DataList>
+    </>
   )
 }
 
