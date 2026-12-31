@@ -69,6 +69,7 @@ function ServicesPage() {
       search={{ value: searchText, onChange: setSearchText, placeholder: 'Search services...' }}
       columns={[
         { header: 'Category', className: 'text-gray-600', cell: (s) => s.category?.category_name || 'Uncategorized' },
+        { header: 'Code', className: 'font-mono tabular-nums', cell: (s) => s.code },
         { header: 'Service', className: 'font-medium', cell: (s) => s.service_name },
         { header: 'Price', className: 'font-bold tabular-nums', cell: (s) => formatCurrency(s.price) },
         { header: 'Duration', className: 'whitespace-nowrap', cell: (s) => (s.duration_minutes ? `${s.duration_minutes} min` : '-') },

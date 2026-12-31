@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import ShowPayslips from '@/components/payroll/ShowPayslips'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -164,6 +165,8 @@ export default function PayrollCycleDetailPage() {
           <EditCycleDialog cycle={c} />
         </div>
       </div>
+
+      <ShowPayslips cycle={c} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat icon={Users} tone="bg-sky-100 text-sky-600" value={t.employees} label="Employees" />

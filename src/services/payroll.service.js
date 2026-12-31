@@ -20,6 +20,7 @@ export const payrollService = {
   resetEntry: (id, employeeId) => api.delete(`/payroll/cycles/${id}/employees/${employeeId}`),
   createCycle: (data) => api.post('/payroll/cycles', data),
   updateCycle: (id, body) => api.put(`/payroll/cycles/${id}`, body),
+  showPayslips: (id, hours) => api.put(`/payroll/cycles/${id}/payslips`, { hours }),
   setCountedDays: (id, counted_days) => api.put(`/payroll/cycles/${id}/counted-days`, { counted_days }),
   deleteCycle: (id) => api.delete(`/payroll/cycles/${id}`),
 }

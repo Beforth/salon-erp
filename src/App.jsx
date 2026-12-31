@@ -130,6 +130,11 @@ function App() {
         <Route path="dashboard/manager" element={<ManagerDashboard />} />
         <Route path="dashboard/cashier" element={<CashierDashboard />} />
         <Route path="dashboard/employee" element={<EmployeeDashboard />} />
+        <Route path="my-work" element={<EmployeeDashboard key="work" section="work" />} />
+        <Route path="my-target" element={<EmployeeDashboard key="target" section="target" />} />
+        <Route path="my-money" element={<EmployeeDashboard key="money" section="money" />} />
+        <Route path="my-leave" element={<EmployeeDashboard key="leave" section="leave" />} />
+        <Route path="my-assets" element={<EmployeeDashboard key="assets" section="assets" />} />
 
         {/* Main pages */}
         <Route path="customers" element={<CustomersPage />} />

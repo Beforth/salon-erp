@@ -15,6 +15,9 @@ import { Label } from '@/components/ui/label'
 import { Loader2, Search, X, Check, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { tokenService } from '@/services/token.service'
+import { myScreenService } from '@/services/myScreen.service'
+import { isCodeEntry, servicesForCodes } from '@/lib/serviceCodes'
+import { useDeleteToRemove } from '@/hooks/useDeleteToRemove'
 import { customerService } from '@/services/customer.service'
 import { serviceService } from '@/services/service.service'
 import { fuzzyMatch, fuzzyScore } from '@/lib/utils'
@@ -26,14 +29,16 @@ import { chosenFor, needsFor } from '@/lib/tokenStaff'
 import { PhoneSafeInput } from '@/components/ui/phone-safe-input'
 import { can } from '@/lib/permissions'
 
-function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithProp = null }) {
+// `selfOnly`: an employee making a token for themselves. No choosing staff, no cancelling.
+function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithProp = null, selfOnly = false }) {
+  const { data: ownCatalog } = useQuery({ queryKey: ['my-token-catalog'], queryFn: myScreenService.getTokenCatalog, enabled: open && selfOnly })
   const [groupWith, setGroupWith] = useState(null) // an earlier token of the family this one joins
   const { data: categoriesData } = useQuery({
     queryKey: ['token-categories'],
     queryFn: () => tokenService.getCategories(),
-    enabled: open,
+    enabled: open && !selfOnly,
   })
-  const categories = categoriesData?.data || []
+  const categories = (selfOnly ? ownCatalog?.data?.categories : categoriesData?.data) || []
   const queryClient = useQueryClient()
   const { user } = useSelector((state) => state.auth)
   const hidePhones = !can(user, 'customers.full_phone')
@@ -101,9 +106,9 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
 
   // Customer search query (debounced via the queryKey + min length 2)
   const { data: customersData, isLoading: customersLoading } = useQuery({
-    queryKey: ['customers', customerSearch],
-    queryFn: () => customerService.getCustomers({ search: customerSearch, limit: 10 }),
-    enabled: open && customerSearch.length >= 2,
+    queryKey: ['customers', customerSearch, selfOnly],
+    queryFn: () => (selfOnly ? myScreenService.findTokenCustomers(customerSearch) : customerService.getCustomers({ search: customerSearch, limit: 10 })),
+    enabled: open && customerSearch.length >= (selfOnly ? 3 : 2),
   })
   const customers = customersData?.data || []
 
@@ -111,23 +116,24 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
   const { data: servicesData } = useQuery({
     queryKey: ['services', 'active'],
     queryFn: () => serviceService.getServices({ is_active: 'true' }),
-    enabled: open,
+    enabled: open && !selfOnly,
   })
   const { data: packagesData } = useQuery({
     queryKey: ['packages', 'active'],
     queryFn: () => serviceService.getPackages({ is_active: 'true' }),
-    enabled: open,
+    enabled: open && !selfOnly,
   })
 
   const itemOptions = useMemo(() => {
-    const services = (servicesData?.data || []).map((s) => ({
+    const services = ((selfOnly ? ownCatalog?.data?.services : servicesData?.data) || []).map((s) => ({
       kind: 'service',
+      code: s.code,
       id: s.service_id,
       name: s.service_name,
       price: s.price,
       category: s.category?.name,
     }))
-    const packages = (packagesData?.data || []).map((p) => {
+    const packages = ((selfOnly ? ownCatalog?.data?.packages : packagesData?.data) || []).map((p) => {
       const standaloneCount = (p.services || []).reduce((sum, s) => sum + (s.quantity || 1), 0)
       const groupCount = (p.service_groups || []).length
       const serviceCount = standaloneCount + groupCount
@@ -141,16 +147,18 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
       }
     })
     return [...services, ...packages]
-  }, [servicesData, packagesData])
+  }, [servicesData, packagesData, ownCatalog, selfOnly])
 
   const filteredItems = useMemo(() => {
     const q = (itemSearch || '').trim()
     const selectedKey = (it) => `${it.kind}:${it.id}`
     const selectedSet = new Set(selectedItems.map(selectedKey))
-    let pool = itemOptions.filter((o) => !selectedSet.has(selectedKey(o)))
+    // A service can be added again; a package only once.
+    let pool = itemOptions.filter((o) => o.kind === 'service' || !selectedSet.has(selectedKey(o)))
     if (itemKindFilter === 'service') pool = pool.filter((o) => o.kind === 'service')
     if (itemKindFilter === 'package') pool = pool.filter((o) => o.kind === 'package')
     if (!q) return pool.slice(0, 25)
+    if (isCodeEntry(q)) return servicesForCodes(q, pool.filter((o) => o.kind === 'service')).found.filter((o, i, all) => all.indexOf(o) === i)
     return pool
       .filter((o) => fuzzyMatch(o.name || '', q))
       .sort((a, b) => fuzzyScore(b.name || '', q) - fuzzyScore(a.name || '', q))
@@ -164,7 +172,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
     queryKey: ['token-staff', effectiveBranchId, serviceIds, packageIds, packageChoices],
     queryFn: () => tokenService.suggestStaff({ branch_id: effectiveBranchId, service_ids: serviceIds, package_ids: packageIds, package_choices: packageChoices }),
     placeholderData: (previous) => previous,
-    enabled: open && !createdToken && !!effectiveBranchId && selectedItems.length > 0,
+    enabled: open && !selfOnly && !createdToken && !!effectiveBranchId && selectedItems.length > 0,
     refetchInterval: 15000,
   })
   const staffRows = selectedItems.length > 0 ? staffData?.data || [] : []
@@ -199,16 +207,37 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
     setItemSearch('')
     setShowItemDropdown(false)
   }
-  const removeItem = (kind, id) => {
-    setSelectedItems((prev) => prev.filter((it) => !(it.kind === kind && it.id === id)))
+  const removeItem = (index) => {
+    setSelectedItems((prev) => prev.filter((_, i) => i !== index))
+  }
+  const searchRef = useRef(null)
+  useDeleteToRemove({
+    enabled: open && !createdToken,
+    searchRef,
+    items: selectedItems,
+    codeOf: (item) => (item.kind === 'service' ? item.code : undefined),
+    onRemove: (index) => { removeItem(index); setShowItemDropdown(false) },
+  })
+
+  // "1 2 1 3" and Enter adds all of them.
+  const addByCodes = (e) => {
+    if (e.key !== 'Enter') return
+    e.preventDefault()
+    if (!isCodeEntry(itemSearch)) return
+    const { found, unknown } = servicesForCodes(itemSearch, itemOptions.filter((o) => o.kind === 'service'))
+    if (unknown.length) return toast.error(`No service with code ${unknown.join(', ')}`)
+    setSelectedItems((prev) => [...prev, ...found])
+    setItemSearch('')
+    setShowItemDropdown(false)
   }
 
   const createMutation = useMutation({
-    mutationFn: tokenService.createToken,
+    mutationFn: selfOnly ? myScreenService.createOwnToken : tokenService.createToken,
     onSuccess: (res) => {
       const token = res?.data
       toast.success(`Token ${token?.token_number} created`)
       queryClient.invalidateQueries({ queryKey: ['tokens'] })
+      queryClient.invalidateQueries({ queryKey: ['my-assigned-work'] })
       if (token) {
         setCreatedToken(token)
         printTokenSlip(token).catch(() => {})
@@ -324,7 +353,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
                   ))}
                 </div>
               )}
-              <TokenAssignmentList assignments={createdToken.assignments} />
+              {!selfOnly && <TokenAssignmentList assignments={createdToken.assignments} />}
               <div className="flex flex-col items-center gap-2">
                 <TokenQrCode token={createdToken} size={180} />
                 <p className="text-xs text-gray-500 text-center max-w-xs">
@@ -343,9 +372,11 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
               >
                 Print slip
               </Button>
-              <Button type="button" variant="outline" onClick={addFamilyMember}>
-                Add family member
-              </Button>
+              {!selfOnly && (
+                <Button type="button" variant="outline" onClick={addFamilyMember}>
+                  Add family member
+                </Button>
+              )}
               <Button type="button" onClick={() => handleClose(false)}>
                 Done
               </Button>
@@ -493,9 +524,9 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
             {/* Selected chips */}
             {selectedItems.length > 0 && (
               <div className="flex flex-wrap gap-2 p-2 rounded-md border bg-gray-50">
-                {selectedItems.map((it) => (
+                {selectedItems.map((it, index) => (
                   <span
-                    key={`${it.kind}:${it.id}`}
+                    key={`${it.kind}:${it.id}:${index}`}
                     className={
                       it.kind === 'package'
                         ? 'inline-flex items-center gap-1 pl-2.5 pr-1 py-1 rounded-full text-xs font-medium bg-violet-100 text-violet-800'
@@ -503,10 +534,11 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
                     }
                   >
                     {it.kind === 'package' ? '📦 ' : ''}
+                    {it.code != null && <span className="rounded bg-white/70 px-1 font-mono font-semibold">{it.code}</span>}
                     {it.name}
                     <button
                       type="button"
-                      onClick={() => removeItem(it.kind, it.id)}
+                      onClick={() => removeItem(index)}
                       className="rounded-full p-0.5 hover:bg-black/10"
                     >
                       <X className="h-3 w-3" />
@@ -521,6 +553,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400" />
                 <Input
+                  ref={searchRef}
                   placeholder={
                     itemKindFilter === 'package'
                       ? 'Search packages...'
@@ -531,6 +564,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
                   className="pl-8"
                   value={itemSearch}
                   onChange={(e) => { setItemSearch(e.target.value); setShowItemDropdown(true) }}
+                  onKeyDown={addByCodes}
                   onFocus={() => setShowItemDropdown(true)}
                 />
               </div>
@@ -548,6 +582,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
                         <div className="min-w-0">
                           <div className="text-sm font-medium truncate">
                             {it.kind === 'package' && '📦 '}
+                            {it.code != null && <span className="mr-1.5 font-mono text-xs text-muted-foreground">{it.code}</span>}
                             {it.name}
                           </div>
                           {it.kind === 'service' && it.category && (
@@ -570,9 +605,11 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
               )}
             </div>
             <p className="text-xs text-gray-400">
-              Optional — add individual services and combo packages. Billing will load them when this token is scanned.
+              Type service codes such as 1 2 1 3 and press Enter, or search by name. Delete removes the last one added; hold Delete and type a code to remove that service.
             </p>
           </div>
+
+          {selfOnly && <p className="rounded-md border bg-accent px-3 py-2 text-sm">This token is for you: every service on it will be assigned to you.</p>}
 
           {staffRows.length > 0 && (
             <div className="space-y-2">
@@ -630,7 +667,7 @@ function CreateTokenModal({ open, onOpenChange, branchId, groupWith: groupWithPr
             <Button type="button" variant="outline" onClick={() => handleClose(false)} disabled={createMutation.isPending}>
               Cancel
             </Button>
-            <Button type="submit" disabled={createMutation.isPending || (staffStale && selectedItems.length > 0)}>
+            <Button type="submit" disabled={createMutation.isPending || (!selfOnly && staffStale && selectedItems.length > 0)}>
               {createMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
               Create &amp; Print
             </Button>
