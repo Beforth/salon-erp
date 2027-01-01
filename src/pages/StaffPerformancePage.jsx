@@ -114,6 +114,9 @@ function StaffPerformancePage() {
 
   const effectiveStart = filterMode === 'single' ? singleDate : startDate
   const effectiveEnd = filterMode === 'single' ? singleDate : endDate
+  // A date typed by hand passes through 0002-12-01, 0020-12-01 ... ; ask the server only for a finished date.
+  const realDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && Number(d.slice(0, 4)) >= 2000
+  const datesReady = realDate(effectiveStart) && realDate(effectiveEnd)
 
   const staffIncentivePeriod = useMemo(() => monthYearFromDate(effectiveEnd), [effectiveEnd])
   const spansMultipleMonths = useMemo(() => {
@@ -135,7 +138,7 @@ function StaffPerformancePage() {
         page: 1,
         page_size: 10000,
       }),
-    enabled: canAccessPage && !!effectiveStart && !!effectiveEnd,
+    enabled: canAccessPage && datesReady,
   })
 
   const starGoalMutation = useMutation({
@@ -160,7 +163,7 @@ function StaffPerformancePage() {
       end_date: effectiveEnd || undefined,
       branch_id: effectiveBranch || undefined,
     }),
-    enabled: canSeeFinancials && !!effectiveStart && !!effectiveEnd,
+    enabled: canSeeFinancials && datesReady,
   })
 
   const { data: staffIncentiveData } = useQuery({
@@ -179,7 +182,7 @@ function StaffPerformancePage() {
         ...(effectiveStart && effectiveEnd ? { start_date: effectiveStart, end_date: effectiveEnd } : {}),
         ...(effectiveBranch ? { branchId: effectiveBranch } : {}),
       }),
-    enabled: canSeeFinancials && !!staffIncentivePeriod,
+    enabled: canSeeFinancials && !!staffIncentivePeriod && datesReady,
   })
   const staffIncentiveRows = Array.isArray(staffIncentiveData?.data) ? staffIncentiveData.data : []
   const staffIncentiveByEmployee = useMemo(() => {

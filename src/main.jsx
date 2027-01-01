@@ -8,6 +8,8 @@ import AuthInitializer from './components/auth/AuthInitializer'
 import { store } from './store/store'
 import { Toaster } from './components/ui/sonner'
 import PwaUpdatePrompt from './components/PwaUpdatePrompt'
+import ErrorBoundary from './components/ErrorBoundary'
+import { installBrowserErrorReporting } from './lib/reportBrowserError'
 import './styles/globals.css'
 
 // Data in this app changes from many places (billing, check-ins, the biometric machine, other devices),
@@ -56,8 +58,11 @@ if (import.meta.env.DEV) {
   window.__fetchSummary = () => console.table(Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([query, calls]) => ({ query, calls })))
 }
 
+installBrowserErrorReporting()
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
+    <ErrorBoundary>
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
@@ -69,5 +74,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         </BrowserRouter>
       </QueryClientProvider>
     </Provider>
+    </ErrorBoundary>
   </React.StrictMode>,
 )
