@@ -11,18 +11,21 @@ import {
 } from '@/components/ui/dialog'
 import { Youtube, Loader2, BookOpen } from 'lucide-react'
 import { getYoutubeEmbedUrl } from '@/lib/utils'
+import { useCan } from '@/lib/permissions'
 
 const STORAGE_KEY = 'salon_docs_seen'
 
 export default function DocsFirstTimeModal() {
   const [open, setOpen] = useState(false)
+  const canViewDocs = useCan()('docs.view')
 
+  // No welcome guides for a user who may not open Docs (the list would be a 403).
   useEffect(() => {
     const seen = localStorage.getItem(STORAGE_KEY)
-    if (!seen) {
+    if (!seen && canViewDocs) {
       setOpen(true)
     }
-  }, [])
+  }, [canViewDocs])
 
   const { data, isLoading } = useQuery({
     queryKey: ['docs'],

@@ -5,6 +5,7 @@ import { CalendarCheck, Clock, FileText, PackagePlus, Plus, UserCheck, Users } f
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { billService } from '@/services/bill.service'
+import { canAccessPath } from '@/lib/permissions'
 import { istTodayStr } from '@/components/reports/reportRange'
 
 const SHORTCUTS = [
@@ -21,23 +22,27 @@ export default function SimpleDashboard({ fallbackName }) {
   const { user } = useSelector((state) => state.auth)
   const navigate = useNavigate()
   const today = istTodayStr()
+  // Ask only for what this user may open: a missing permission would otherwise be a 403 on every login.
+  const canBills = canAccessPath(user, '/bills')
 
   // Only the bill count is used from the summary; amounts are never shown.
   const { data: billsData } = useQuery({
     queryKey: ['simple-dashboard', 'bills-today', today],
     queryFn: () => billService.getBills({ limit: 1, start_date: today, end_date: today, exclude_cancelled: 'true' }),
+    enabled: canBills,
   })
   const { data: pendingData } = useQuery({
     queryKey: ['simple-dashboard', 'pending-services'],
     queryFn: () => billService.getPendingServices({ limit: 1 }),
+    enabled: canBills,
   })
   const billsToday = billsData?.meta?.summary?.count
   const pending = pendingData?.pagination?.total
 
-  const stats = [
+  const stats = canBills ? [
     { name: 'Bills today', value: billsToday, icon: FileText, to: `/bills?from=${today}&to=${today}` },
     { name: 'Pending services', value: pending, icon: Clock, to: '/bills?view=pending-services' },
-  ]
+  ] : []
 
   return (
     <div className="w-full space-y-6">
@@ -69,7 +74,7 @@ export default function SimpleDashboard({ fallbackName }) {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        {SHORTCUTS.map((s) => (
+        {SHORTCUTS.filter((s) => canAccessPath(user, s.to.split('?')[0])).map((s) => (
           <Card key={s.label} className="cursor-pointer transition-colors hover:bg-accent/40" onClick={() => navigate(s.to)}>
             <CardContent className="flex items-center gap-3 p-4">
               <s.icon className="h-5 w-5 text-primary" />
